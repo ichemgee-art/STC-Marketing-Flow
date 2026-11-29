@@ -1,3 +1,4 @@
+import {mediaReportAt} from "./media-history";
 import {supabase} from "./supabase";
 import {cairoDate,inReportPeriod,campaignOverlaps,companyMonthRange,inCompanyMonth,type ReportPeriod} from "./report-period";
 export type Brand="stc"|"ichem";
@@ -12,7 +13,7 @@ export const states=[["published","Published"],["used","Used"],["scheduled","Sch
 export const cats:Record<string,string>={design:"Graphic Design",ai_image:"AI Images",ai_video:"AI Videos",video:"Videos",caption:"Captions",content:"Content",datasheet:"Datasheets",photo:"Photography",other:"Other"};
 async function pages(query:(a:number,b:number)=>PromiseLike<{data:any[]|null;error:unknown}>){const rows:any[]=[];for(let a=0;;a+=500){const r=await query(a,a+499);if(r.error)throw r.error;const d=r.data||[];rows.push(...d);if(d.length<500)return rows;}}
 export async function loadWeeklySource(){
- const [tasks,events,team,usage,profiles,hours,briefs,submissions,seoTargets,seoProgress]=await Promise.all([
+ const [tasks,events,team,usage,profiles,hours,briefs,submissions,seoTargets,seoProgress,mediaHistory]=await Promise.all([
  pages((a,b)=>supabase.from("stc_tasks").select("*").is("deleted_at",null).order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_events").select("id,task_id,action,created_at,details").in("action",["assigned","reassigned","in_progress","waiting_review","changes_requested","approved","tomorrow"]).order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_members").select("id,display_name").order("id").range(a,b)),
@@ -22,10 +23,11 @@ export async function loadWeeklySource(){
  pages((a,b)=>supabase.from("stc_media_briefs").select("*").is("deleted_at",null).order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_media_submissions").select("*").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_seo_targets").select("id,profile_id,month_key,title,target_count,cadence,archived_at").order("id").range(a,b)),
- pages((a,b)=>supabase.from("stc_seo_progress").select("id,target_id,work_date,done_count").order("id").range(a,b))]);
- return {tasks,events,team,usage:usage as Usage[],profiles,hours,briefs,submissions,seoTargets,seoProgress};
+ pages((a,b)=>supabase.from("stc_seo_progress").select("id,target_id,work_date,done_count").order("id").range(a,b)),
+ pages((a,b)=>supabase.from("stc_media_submission_history").select("brief_id,snapshot,archived_at").order("id").range(a,b))]);
+ return {tasks,events,team,usage:usage as Usage[],profiles,hours,briefs,submissions,seoTargets,seoProgress,mediaHistory};
 }
-export type WeeklySource=Awaited<ReturnType<typeof loadWeeklySource>>;
+export type WeeklySource=Omit<Awaited<ReturnType<typeof loadWeeklySource>>,"mediaHistory">&{mediaHistory?:any[]};
 export type Allocation={published:string;next:string;unused:string};
 export type Carryover=Record<string,number>;
 export function carryoverFromArchives(archives:readonly {payload:WeeklyPayload;created_at:string}[],brand:Brand,period:ReportPeriod):Carryover{
@@ -67,7 +69,7 @@ export function allocationValues(total:number,entry:Allocation=emptyAllocation){
  return {values,valid,entered,remaining:valid?total-values.reduce((a,b)=>a+b,0):0};
 }
 export function weeklyCampaigns(source:WeeklySource,brand:Brand,period:ReportPeriod){
- return source.briefs.filter(b=>b.report_brand===brand).map(b=>({brief:b,result:source.submissions.find(x=>x.brief_id===b.id)})).filter(({brief:b,result:r})=>inReportPeriod(b.created_at,period)||inReportPeriod(r?.created_at,period)||inReportPeriod(r?.updated_at,period)||campaignOverlaps(r?.start_date,r?.end_date,period));
+ return source.briefs.filter(b=>b.report_brand===brand).map(b=>({brief:b,result:mediaReportAt(b.id,source.submissions.find(x=>x.brief_id===b.id),source.mediaHistory||[],period)})).filter(({brief:b,result:r})=>inReportPeriod(b.created_at,period)||inReportPeriod(r?.created_at,period)||inReportPeriod(r?.updated_at,period)||campaignOverlaps(r?.start_date,r?.end_date,period));
 }
 /** Official weekly SEO work comes exclusively from the daily work log, not target progress. */
 export function weeklySeo(source:WeeklySource,brand:Brand,period:ReportPeriod){

@@ -1,3 +1,4 @@
+import {mediaReportAt} from "./media-history";
 import {supabase} from "./supabase";
 import {reportBrands} from "./report-branding";
 import {formatCairoStamp,formatReportRange} from "./report-clock";
@@ -67,10 +68,10 @@ async function seo(person:ReportPerson,period:ReportPeriod,dailyOnly=false):Prom
 }
 async function media(person:ReportPerson,period:ReportPeriod,brands:unknown[]):Promise<Row[]>{
  const briefs=await pages((a,b)=>supabase.from("stc_media_briefs").select("*").eq("profile_id",person.id).is("deleted_at",null).order("id").range(a,b));
- const reports:RecordRow[]=[];
- for(const ids of chunks(briefs.map(x=>x.id)))reports.push(...await pages((a,b)=>supabase.from("stc_media_submissions").select("*").in("brief_id",ids).order("id").range(a,b)));
+ const reports:RecordRow[]=[],history:RecordRow[]=[];
+ for(const ids of chunks(briefs.map(x=>x.id))){const [r,h]=await Promise.all([pages((a,b)=>supabase.from("stc_media_submissions").select("*").in("brief_id",ids).order("id").range(a,b)),pages((a,b)=>supabase.from("stc_media_submission_history").select("brief_id,snapshot,archived_at").in("brief_id",ids).order("id").range(a,b))]);reports.push(...r);history.push(...h);}
  const {first}=period,rows:Row[]=[];
- for(const x of briefs){const r=reports.find(t=>t.brief_id===x.id);
+ for(const x of briefs){const r=mediaReportAt(x.id,reports.find(t=>t.brief_id===x.id),history as Parameters<typeof mediaReportAt>[2],period);
   const overlap=campaignOverlaps(r?.start_date,r?.end_date,period);
   if(!inReportPeriod(x.created_at,period)&&!inReportPeriod(x.updated_at,period)&&!inReportPeriod(r?.created_at,period)&&!inReportPeriod(r?.updated_at,period)&&!overlap)continue;
   const date=inReportPeriod(x.created_at,period)?stamp(x.created_at):overlap?(r!.start_date<first?first:r!.start_date):inReportPeriod(r?.created_at,period)?stamp(r!.created_at):inReportPeriod(r?.updated_at,period)?stamp(r!.updated_at):stamp(x.updated_at);
