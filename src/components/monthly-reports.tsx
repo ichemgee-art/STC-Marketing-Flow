@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Download,FileSpreadsheet,FileText} from "lucide-react";
 import {contentSummary} from "@/lib/content-report";
+import {reportBrands,reportLogo,reportBrandTitle,reportBrandName,type ReportBrand,type ReportLogo} from "@/lib/report-branding";
 import type {Member} from "@/lib/domain";
 import {buildDepartmentWorkbook,buildSeoMonthlyWorkbook, type DepartmentSheet} from "@/lib/seo-monthly-export";
 import {monthlyReport,loadSeoDaily,type Department,type ReportPerson} from "@/lib/monthly-report-data";
@@ -10,15 +11,27 @@ import {readableError} from "@/lib/workspace-quality";
 import {companyReportPeriod,companyReportMonth,companyMonthRange,companyMonthKey,cairoDate} from "@/lib/report-period";
 const today=()=>cairoDate(new Date().toISOString());
 const currentMonth=()=>companyMonthKey(today());
+function logosFor(doc:Document,brands:ReportBrand[]){
+ const group=doc.createElement("div");group.className="logos";
+ for(const brand of brands){const img=doc.createElement("img");img.src=new URL(reportLogo(brand),window.location.origin).href;img.alt=reportBrandName(brand);group.append(img);}
+ return group;
+}
+function printWhenReady(win:Window,button:HTMLButtonElement){
+ button.disabled=true;win.focus();
+ void Promise.all(Array.from(win.document.images).map(img=>img.decode())).then(()=>{if(win.closed)return;button.disabled=false;win.print();}).catch(()=>{button.textContent="تعذر تحميل اللوجو — أعد فتح التقرير";});
+}
+async function loadLogos(brands:ReportBrand[]):Promise<ReportLogo[]>{
+ return Promise.all(brands.map(async brand=>{const r=await fetch(reportLogo(brand));if(!r.ok)throw Error("تعذر تحميل لوجو "+reportBrandName(brand));return {brand,bytes:new Uint8Array(await r.arrayBuffer())};}));
+}
 function printable(win:Window,reports:DepartmentSheet[],periodLabel:string){
  if(reports.every(r=>r.kind==="content")){printContent(win,reports,periodLabel);return;}
- const doc=win.document;doc.open();doc.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>STC Monthly report</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,Tahoma,sans-serif;color:#253a55;direction:rtl;margin:0;font-size:12px}h1{font-size:20px;border-bottom:3px solid #f3b820;padding:10px 0}h2{font-size:16px}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#253a55;color:white}td,th{border:1px solid #dfe6ee;padding:7px;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap;text-align:right}th:nth-child(4){width:36%}th:nth-child(3){width:19%}tr{break-inside:auto}thead{display:table-header-group}section+section{break-before:page}.print-action{padding:10px 18px;border:0;border-radius:8px;background:#253a55;color:white;cursor:pointer}@media print{.print-action{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body></body></html>');doc.close();
+ const doc=win.document;doc.open();doc.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>STC Monthly report</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,Tahoma,sans-serif;color:#253a55;direction:rtl;margin:0;font-size:12px}header{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #f3b820;padding:10px 0}.logos{display:flex;gap:12px;align-items:center;flex-shrink:0}.logos img{width:auto;max-width:32mm;max-height:12mm;object-fit:contain}h1{font-size:20px;margin:0}h2{font-size:16px}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#253a55;color:white}td,th{border:1px solid #dfe6ee;padding:7px;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap;text-align:right;unicode-bidi:plaintext}th:nth-child(4){width:36%}th:nth-child(3){width:19%}tr{break-inside:auto}thead{display:table-header-group}section+section{break-before:page}.print-action{padding:10px 18px;border:0;border-radius:8px;background:#253a55;color:white;cursor:pointer}@media print{.print-action{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body></body></html>');doc.close();
  const button=doc.createElement("button");button.className="print-action";button.textContent="حفظ PDF / طباعة";button.onclick=()=>win.print();doc.body.append(button);
- for(const report of reports){const section=doc.createElement("section");const title=doc.createElement("h1");title.textContent="STC | تقرير الفترة "+periodLabel;section.append(title);const sub=doc.createElement("h2");sub.textContent=report.subtitle;section.append(sub);const table=doc.createElement("table"),head=table.createTHead().insertRow();
+ const brands=reportBrands(reports.flatMap(r=>r.brands||reportBrands([])));
+ for(const report of reports){const section=doc.createElement("section");const header=doc.createElement("header");const title=doc.createElement("h1");title.textContent=reportBrandTitle(brands)+" | تقرير الفترة "+periodLabel;header.append(title,logosFor(doc,brands));section.append(header);const sub=doc.createElement("h2");sub.textContent=report.subtitle;section.append(sub);const table=doc.createElement("table"),head=table.createTHead().insertRow();
  for(const text of ["التاريخ","النوع","العمل / العنوان","التفاصيل","الحالة","القيمة / المدة"]){const th=doc.createElement("th");th.textContent=text;head.append(th);}
  const body=table.createTBody();for(const row of report.rows){const tr=body.insertRow();for(const value of row){tr.insertCell().textContent=String(value);}}section.append(table);doc.body.append(section);}
- win.focus();
- win.setTimeout(()=>{if(!win.closed)win.print();},250);
+ printWhenReady(win,button);
 }
 function printContent(win:Window,reports:DepartmentSheet[],periodLabel:string){
  const doc=win.document;doc.open();doc.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Marketing Flow | تقرير التاسكات</title><style>@page{size:A4 portrait;margin:14mm}*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;color:#253a55;margin:0;font-size:12pt;line-height:1.65}header{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #f3b820;padding-bottom:12px;margin-bottom:16px}h1{font-size:20pt;margin:0 0 4px}h2{font-size:16pt;margin:0 0 12px}h3{font-size:13pt;margin:0;overflow-wrap:anywhere}.logos{display:flex;align-items:center;gap:12px;flex-shrink:0}.logos img{width:auto;max-width:32mm;max-height:12mm;object-fit:contain}.period{font-size:10pt;color:#52677e}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0 18px;break-inside:avoid}.summary div{border:1px solid #dfe6ee;border-radius:6px;padding:7px 5px;text-align:center;font-size:9pt}.summary b{display:block;font-size:18pt;color:#253a55}.task{border:1px solid #dfe6ee;border-radius:7px;margin:0 0 10px;padding:12px;break-inside:avoid}.task-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;break-after:avoid}.state{font-size:10pt;font-weight:bold;white-space:nowrap;border:1px solid #dfe6ee;border-radius:5px;padding:2px 7px;color:#253a55}.state[data-state="approved"]{background:#e5f5ed;color:#166445}.state[data-state="review"]{background:#fff1ce;color:#805500}.dates{font-size:10pt;color:#52677e;margin:7px 0;display:flex;gap:18px;flex-wrap:wrap}.details{margin:6px 0 0;padding-top:7px;border-top:1px solid #e6ebf1;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;font-size:11pt}.task.long{break-inside:auto}.empty{padding:20px;text-align:center;border:1px solid #dfe6ee}.foot{font-size:9pt;color:#52677e;margin-top:12px}.print-action{padding:10px 18px;margin-bottom:12px;border:0;border-radius:6px;background:#253a55;color:white;cursor:pointer}.print-help{font-size:10pt;color:#52677e;margin:0 0 10px}section+section{break-before:page}@media print{.print-action,.print-help{display:none}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body></body></html>');doc.close();
@@ -26,9 +39,9 @@ function printContent(win:Window,reports:DepartmentSheet[],periodLabel:string){
  const help=doc.createElement("p");help.className="print-help";help.textContent="لنسخة PDF نظيفة: اختر حفظ كملف PDF وألغِ الرؤوس والتذييلات (Headers and footers) في إعدادات الطباعة.";doc.body.append(help);
  const el=(tag:string,value:string,cls?:string)=>{const n=doc.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;};
  for(const report of reports){
-  const section=doc.createElement("section"),header=doc.createElement("header"),intro=doc.createElement("div"),logos=doc.createElement("div");logos.className="logos";
+  const section=doc.createElement("section"),header=doc.createElement("header"),intro=doc.createElement("div"),logos=logosFor(doc,reportBrands(reports.flatMap(r=>r.brands||reportBrands([]))));
   intro.append(el("h1","تقرير التاسكات"),el("div","المحتوى والتصميم","period"));
-  for(const [path,name] of [["/stc-logo.png","STC"],["/ichem-logo.png","iChem"]]){const img=doc.createElement("img");img.src=new URL(path,window.location.origin).href;img.alt=name;logos.append(img);}
+
   header.append(intro,logos);section.append(header,el("h2",report.name));
   const period=doc.createElement("div");period.className="period";const date=el("b",periodLabel);date.dir="ltr";period.append("الفترة: ",date);section.append(period);
   const totals=contentSummary(report.rows),summary=doc.createElement("div");summary.className="summary";
@@ -45,9 +58,7 @@ function printContent(win:Window,reports:DepartmentSheet[],periodLabel:string){
   }
   section.append(el("p","التقرير يعرض كل تاسك مرة واحدة حسب البيانات المتاحة للفترة. سجل الحركات محفوظ داخل السيستم.","foot"));doc.body.append(section);
  }
- win.focus();
- // Wait for both logos. Keep the manual button available if a logo cannot load.
- void Promise.all(Array.from(doc.images).map(img=>img.decode().catch(()=>{}))).then(()=>{if(!win.closed)win.print();});
+ printWhenReady(win,button);
 }
 export default function MonthlyReports({department,member,people,initialMonth,scopeLabel,dailyOnly=false}:{department:Department;member:Member;people:ReportPerson[];initialMonth?:string;scopeLabel:string;dailyOnly?:boolean}){
  const [month,setMonth]=useState(initialMonth||currentMonth()),[busy,setBusy]=useState(false);
@@ -68,10 +79,10 @@ export default function MonthlyReports({department,member,people,initialMonth,sc
   lock.current=true;setBusy(true);
   try{
    // The supplied scope is additionally enforced by authenticated database RLS.
-   const bytes=format==="excel"&&dailyOnly&&people.length===1?await (async()=>{const person=people[0];const {hours}=await loadSeoDaily(person,period);return buildSeoMonthlyWorkbook({profileName:person.name,brand:person.brand||"",monthKey:companyMonthKey(period.first),hours,done:[],period,hoursOnly:true});})():null;
+   const bytes=format==="excel"&&dailyOnly&&people.length===1?await (async()=>{const person=people[0];const {hours}=await loadSeoDaily(person,period);return buildSeoMonthlyWorkbook({profileName:person.name,brand:person.brand||"",monthKey:companyMonthKey(period.first),hours,done:[],period,hoursOnly:true,logos:await loadLogos(reportBrands([person.brand]))});})():null;
    const data=bytes?[]:await monthlyReport(department,people,period,dailyOnly);
    if(format==="pdf"&&win){printable(win,data,period.label);}
-   else{const blob=new Blob([new Uint8Array(bytes??buildDepartmentWorkbook(data))],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=("STC-"+department+(department==="seo"?(dailyOnly?"-daily":"-targets"):"")+"-"+(people.length===1?people[0].name:"Team")+"-"+period.fileKey+".xlsx").replace(/[\\/:*?"<>|]/g,"-");document.body.append(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
+   else{const blob=new Blob([new Uint8Array(bytes??buildDepartmentWorkbook(data,await loadLogos(reportBrands(data.flatMap(r=>r.brands||reportBrands([]))))))],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=("STC-"+department+(department==="seo"?(dailyOnly?"-daily":"-targets"):"")+"-"+(people.length===1?people[0].name:"Team")+"-"+period.fileKey+".xlsx").replace(/[\\/:*?"<>|]/g,"-");document.body.append(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
    if(menu.current)menu.current.open=false;showToast(format==="excel"?"تم تصدير التقرير بنجاح.":"التقرير جاهز للحفظ PDF.","success");
   }catch(e){win?.close();showToast(readableError(e),"error");}finally{lock.current=false;setBusy(false);}
  }

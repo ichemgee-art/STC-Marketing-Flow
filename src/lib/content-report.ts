@@ -10,7 +10,7 @@ const category:Record<string,string>={design:"تصميم",video:"فيديو",ai_
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 const date=(v:string)=>cairoDate(v).split("-").reverse().join("/");
 const statusLabel=(v:string)=>status[v]||"غير محددة";
-export function contentReportRows(tasks:ContentTask[],events:TaskEvent[],comments:Comment[],files:File[],period:ReportPeriod){
+export function contentReportRows(tasks:ContentTask[],events:TaskEvent[],comments:Comment[],files:File[],period:ReportPeriod,onBrand?:(brand:unknown)=>void){
  const rows:string[][]=[];
  for(const task of tasks){
   const all=events.filter(e=>e.task_id===task.id).sort((a,b)=>a.created_at.localeCompare(b.created_at));
@@ -23,6 +23,7 @@ export function contentReportRows(tasks:ContentTask[],events:TaskEvent[],comment
   const last=all.filter(e=>cairoDate(e.created_at)<=period.last).at(-1);
   const snapshot=last?.details?.after;
   const t=later?(snapshot||{}):task;
+  onBrand?.(t.report_brand);
   const detail:string[]=[];
   if(t.report_brand)detail.push("الشركة: "+(t.report_brand==="stc"?"STC":t.report_brand==="ichem"?"iChem":t.report_brand));
   if(t.report_category)detail.push("نوع الشغل: "+(category[t.report_category]||t.report_category));

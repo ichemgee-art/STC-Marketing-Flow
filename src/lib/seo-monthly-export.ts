@@ -3,7 +3,8 @@ export type ReportHour={work_date:string;start_minutes:number;end_minutes:number
 export type ReportAchievement={work_date:string;title:string;unit:string;qualitative?:boolean;done_count:number;note:string};
 import {companyReportMonth,companyMonthRange,type ReportPeriod} from "./report-period";
 import {formatReportClock} from "./report-clock";
-type Report={profileName:string;brand:string;monthKey:string;hours:ReportHour[];done:ReportAchievement[];period?:ReportPeriod;hoursOnly?:boolean};
+import {reportBrands,reportBrandTitle,type ReportBrand,type ReportLogo} from "./report-branding";
+type Report={profileName:string;brand:string;monthKey:string;hours:ReportHour[];done:ReportAchievement[];period?:ReportPeriod;hoursOnly?:boolean;logos?:ReportLogo[]};
 export function monthBounds(month:string){return companyMonthRange(month);}
 
 type Cell={v:string|number;s:number};
@@ -49,35 +50,59 @@ export function buildSeoMonthlyWorkbook(report:Report){
  const days=[...new Set([...hours.map(h=>h.work_date),...done.map(h=>h.work_date)])].sort();
  const total=hours.reduce((n,h)=>n+h.end_minutes-h.start_minutes,0);
  const prefix=(title:string,labels:string[])=>[[c(title,1)],[c(report.profileName+" | "+report.brand+" | "+period.label)],[c("إجمالي ساعات الفترة"),c(total/1440,5)],header(labels)];
- const detail=prefix("STC | فترات العمل",["التاريخ","من الساعة","إلى الساعة","مدة الفترة","الأعمال المنفذة"]);
+ const brandTitle=reportBrandTitle(reportBrands([report.brand]));
+ const detail=prefix(brandTitle+" | فترات العمل",["التاريخ","من الساعة","إلى الساعة","مدة الفترة","الأعمال المنفذة"]);
  for(const h of hours)detail.push([day(h.work_date),time(h.start_minutes),time(h.end_minutes),duration(h.end_minutes-h.start_minutes),c(h.activities)]);
- const daily=prefix("STC | ملخص التقرير",["التاريخ","إجمالي ساعات اليوم","عدد الفترات","الأعمال المسجلة",...(report.hoursOnly?[]:["عدد سجلات Done"])]);
+ const daily=prefix(brandTitle+" | ملخص التقرير",["التاريخ","إجمالي ساعات اليوم","عدد الفترات","الأعمال المسجلة",...(report.hoursOnly?[]:["عدد سجلات Done"])]);
  for(const date of days){const rows=hours.filter(h=>h.work_date===date);daily.push([day(date),duration(rows.reduce((n,h)=>n+h.end_minutes-h.start_minutes,0)),c(rows.length),c(rows.map(h=>h.activities).join("\n")),...(report.hoursOnly?[]:[c(done.filter(h=>h.work_date===date&&h.done_count>0).length)])]);}
- const achievements=prefix("STC | الإنجازات المسجلة Done",["التاريخ","التارجت","المنفذ","حالة التنفيذ","الملاحظات"]);
+ const achievements=prefix(brandTitle+" | الإنجازات المسجلة Done",["التاريخ","التارجت","المنفذ","حالة التنفيذ","الملاحظات"]);
  for(const h of done)achievements.push([day(h.work_date),c(h.title),c(h.qualitative?"":h.done_count),c(h.done_count===0?"لم يتم التنفيذ":h.qualitative?"تم التنفيذ":""),c(h.note||"")]);
  const names=[period.fileKey===report.monthKey?"ملخص الشهر":"ملخص الفترة","فترات العمل","الإنجازات"],sheets=[sheet(daily,[17,23,17,85,22]),sheet(detail,[17,23,23,18,85]),sheet(achievements,[17,42,15,20,75])];
- return packWorkbook(report.hoursOnly?names.slice(0,2):names,report.hoursOnly?[sheet(daily,[17,23,17,85]),sheets[1]]:sheets);
+ return packWorkbook(report.hoursOnly?names.slice(0,2):names,report.hoursOnly?[sheet(daily,[17,23,17,85]),sheets[1]]:sheets,report.logos);
 }
-function packWorkbook(names:string[],sheets:string[]){
- return zip({
+function packWorkbook(names:string[],sheets:string[],logos:ReportLogo[]=[]){
+ const files:Record<string,string|Uint8Array>={
   "[Content_Types].xml":xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+names.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join("")+'</Types>',
   "_rels/.rels":xml+'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
   "xl/workbook.xml":xml+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets>'+names.map((n,i)=>'<sheet name="'+esc(n)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join("")+'</sheets></workbook>',
   "xl/_rels/workbook.xml.rels":xml+'<Relationships xmlns="'+pkg+'">'+names.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join("")+'<Relationship Id="rId'+(names.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>',
   "xl/styles.xml":styles,...Object.fromEntries(sheets.map((s,i)=>["xl/worksheets/sheet"+(i+1)+".xml",s]))
- });
+ };
+ if(logos.length){
+  const relationships=(body:string)=>xml+'<Relationships xmlns="'+pkg+'">'+body+'</Relationships>';
+  const relationship=(id:string,type:string,target:string)=>'<Relationship Id="'+id+'" Type="'+rel+'/'+type+'" Target="'+target+'"/>';
+  for(const logo of logos)files["xl/media/"+logo.brand+".png"]=logo.bytes;
+  let overrides='<Default Extension="png" ContentType="image/png"/>';
+  sheets.forEach((s,i)=>{
+   const n=i+1,key="xl/worksheets/sheet"+n+".xml";
+   const last=s.match(/<mergeCell ref="A1:([A-Z])1"\/>/)?.[1]||"E";
+   const cols=last.charCodeAt(0)-64,reserve=Math.min(logos.length,cols-1),end=String.fromCharCode(64+cols-reserve);
+   files[key]=s.replace(/<mergeCell ref="A1:[A-Z]1"\/>/,'<mergeCell ref="A1:'+end+'1"/>').replace(/<mergeCell ref="A2:[A-Z]2"\/>/,'<mergeCell ref="A2:'+end+'2"/>').replace('</worksheet>','<drawing xmlns:r="'+rel+'" r:id="rId1"/></worksheet>');
+   const anchors=logos.map((logo,j)=>{
+    const png=new DataView(logo.bytes.buffer,logo.bytes.byteOffset,logo.bytes.byteLength),w=logo.bytes.byteLength>=24?png.getUint32(16):1,h=logo.bytes.byteLength>=24?png.getUint32(20):1;
+    const scale=Math.min(850000/Math.max(1,w),330000/Math.max(1,h));
+    return '<xdr:oneCellAnchor><xdr:from><xdr:col>'+Math.max(0,cols-reserve+j)+'</xdr:col><xdr:colOff>30000</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>20000</xdr:rowOff></xdr:from><xdr:ext cx="'+Math.max(1,Math.round(w*scale))+'" cy="'+Math.max(1,Math.round(h*scale))+'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+(j+1)+'" name="'+logo.brand+' logo"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="'+rel+'" r:embed="rId'+(j+1)+'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:clientData/></xdr:oneCellAnchor>';
+   }).join("");
+   files["xl/drawings/drawing"+n+".xml"]=xml+'<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'+anchors+'</xdr:wsDr>';
+   files["xl/drawings/_rels/drawing"+n+".xml.rels"]=relationships(logos.map((logo,j)=>relationship("rId"+(j+1),"image","../media/"+logo.brand+".png")).join(""));
+   files["xl/worksheets/_rels/sheet"+n+".xml.rels"]=relationships(relationship("rId1","drawing","../drawings/drawing"+n+".xml"));
+   overrides+='<Override PartName="/xl/drawings/drawing'+n+'.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+  });
+  files["[Content_Types].xml"]=String(files["[Content_Types].xml"]).replace("</Types>",overrides+"</Types>");
+ }
+ return zip(files);
 }
 
-export type DepartmentSheet={name:string;subtitle:string;rows:(string|number)[][];kind?:"content";headers?:string[]};
-export function buildDepartmentWorkbook(reports:DepartmentSheet[]){
+export type DepartmentSheet={name:string;subtitle:string;rows:(string|number)[][];kind?:"content";headers?:string[];brands?:ReportBrand[]};
+export function buildDepartmentWorkbook(reports:DepartmentSheet[],logos:ReportLogo[]=[]){
  const used=new Set<string>();
  const names=reports.map(r=>{
   const base=r.name.replace(/[\\/?*\[\]:]/g," ").replace(/^'+|'+$/g,"").trim().slice(0,28)||"Report";
   let name=base,i=2;while(used.has(name.toLowerCase()))name=base.slice(0,26)+" "+i++;
   used.add(name.toLowerCase());return name;
  });
- const sheets=reports.map(r=>sheet([[c("STC | تقرير الفترة",1)],[c(r.subtitle)],[c("البيانات المسجلة في السيستم")],header(r.headers??["التاريخ","النوع","العمل / العنوان","التفاصيل","الحالة","القيمة / المدة"]),...r.rows.map(row=>row.map(v=>c(v)))],r.kind==="content"?[42,100,20,20,27]:[23,24,42,105,24,22]));
- return packWorkbook(names,sheets);
+ const sheets=reports.map(r=>sheet([[c(reportBrandTitle(r.brands||reportBrands([]))+" | تقرير الفترة",1)],[c(r.subtitle)],[c("البيانات المسجلة في السيستم")],header(r.headers??["التاريخ","النوع","العمل / العنوان","التفاصيل","الحالة","القيمة / المدة"]),...r.rows.map(row=>row.map(v=>c(v)))],r.kind==="content"?[42,100,20,20,27]:[23,24,42,105,24,22]));
+ return packWorkbook(names,sheets,logos);
 }
 
 import type {WeeklyPayload} from "./weekly-report";

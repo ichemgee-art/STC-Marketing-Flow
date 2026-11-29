@@ -1,4 +1,5 @@
 import {supabase} from "./supabase";
+import {reportBrands} from "./report-branding";
 import {formatCairoStamp,formatReportRange} from "./report-clock";
 import {CONTENT_HEADERS,contentReportRows,type ContentTask} from "./content-report";
 import {type DepartmentSheet,type ReportHour} from "./seo-monthly-export";
@@ -17,7 +18,7 @@ async function pages(query:(from:number,to:number)=>PromiseLike<{data:RecordRow[
  const all:RecordRow[]=[];for(let from=0;;from+=500){const r=await query(from,from+499);if(r.error)throw r.error;const data=r.data||[];all.push(...data);if(data.length<500)return all;}
 }
 function chunks<T>(items:T[],size=100){const out:T[][]=[];for(let i=0;i<items.length;i+=size)out.push(items.slice(i,i+size));return out;}
-async function content(person:ReportPerson,period:ReportPeriod):Promise<Row[]>{
+async function content(person:ReportPerson,period:ReportPeriod,brands:unknown[]):Promise<Row[]>{
  const tasks=await pages((a,b)=>supabase.from("stc_tasks").select("*").eq("assignee_id",person.id).is("deleted_at",null).order("id").range(a,b));
  const events:RecordRow[]=[],comments:RecordRow[]=[],attachments:RecordRow[]=[];
  const {first,next}=period;
@@ -30,7 +31,7 @@ async function content(person:ReportPerson,period:ReportPeriod):Promise<Row[]>{
    pages((a,b)=>supabase.from("stc_attachments").select("id,task_id,filename,size,created_at").in("task_id",ids).gte("created_at",start).lt("created_at",end).order("id").range(a,b))
   ]);events.push(...e);comments.push(...c.filter(x=>inReportPeriod(x.created_at,period)));attachments.push(...f.filter(x=>inReportPeriod(x.created_at,period)));
  }
- return contentReportRows(tasks as ContentTask[],events as Parameters<typeof contentReportRows>[1],comments as Parameters<typeof contentReportRows>[2],attachments as Parameters<typeof contentReportRows>[3],period);
+ return contentReportRows(tasks as ContentTask[],events as Parameters<typeof contentReportRows>[1],comments as Parameters<typeof contentReportRows>[2],attachments as Parameters<typeof contentReportRows>[3],period,b=>brands.push(b));
 }
 export async function loadSeoDaily(person:ReportPerson,period:ReportPeriod){
  const {first,next}=period;
@@ -63,7 +64,7 @@ async function seo(person:ReportPerson,period:ReportPeriod,dailyOnly=false):Prom
  }
  return rows;
 }
-async function media(person:ReportPerson,period:ReportPeriod):Promise<Row[]>{
+async function media(person:ReportPerson,period:ReportPeriod,brands:unknown[]):Promise<Row[]>{
  const briefs=await pages((a,b)=>supabase.from("stc_media_briefs").select("*").eq("profile_id",person.id).is("deleted_at",null).order("id").range(a,b));
  const reports:RecordRow[]=[];
  for(const ids of chunks(briefs.map(x=>x.id)))reports.push(...await pages((a,b)=>supabase.from("stc_media_submissions").select("*").in("brief_id",ids).order("id").range(a,b)));
@@ -72,6 +73,7 @@ async function media(person:ReportPerson,period:ReportPeriod):Promise<Row[]>{
   const overlap=campaignOverlaps(r?.start_date,r?.end_date,period);
   if(!inReportPeriod(x.created_at,period)&&!inReportPeriod(x.updated_at,period)&&!inReportPeriod(r?.created_at,period)&&!inReportPeriod(r?.updated_at,period)&&!overlap)continue;
   const date=inReportPeriod(x.created_at,period)?stamp(x.created_at):overlap?(r!.start_date<first?first:r!.start_date):inReportPeriod(r?.created_at,period)?stamp(r!.created_at):inReportPeriod(r?.updated_at,period)?stamp(r!.updated_at):stamp(x.updated_at);
+  brands.push(x.report_brand);
   rows.push([date,"حملة إعلانية",x.post_url,lines("التكليف: "+stamp(x.created_at),x.goal,x.instructions,r&&"رابط التقرير: "+r.campaign_post,r&&"الهدف: "+r.campaign_goal,r&&"الفترة: "+str(r.start_date)+" – "+str(r.end_date),r&&"العملة: "+r.currency,r&&"النتائج: "+r.results,r?.note,r?.review_note,r&&"آخر تحديث للتقرير: "+stamp(r.updated_at)),label(r?.status||"todo"),r?.daily_budget??""]);
  }
  return rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
@@ -80,7 +82,7 @@ export async function monthlyReport(department:Department,people:ReportPerson[],
  if(!people.length)throw Error("مفيش موظفين متاحين للتقرير.");
  const title={content:"المحتوى والتصميم",seo:"SEO",media:"Media Buying"}[department];
  const result:DepartmentSheet[]=[];
- for(const person of people){const rows=await (department==="content"?content(person,period):department==="seo"?seo(person,period,dailyOnly):media(person,period));
-  result.push({name:person.name,subtitle:person.name+" | "+(person.brand||title)+" | "+period.label,rows:department==="content"?rows:rows.length?rows:[["","لا توجد بيانات مسجلة","","","",""]],...(department==="content"?{kind:"content" as const,headers:CONTENT_HEADERS}: {})});}
+ for(const person of people){const brands:unknown[]=department==="seo"?[person.brand]:[];const rows=await (department==="content"?content(person,period,brands):department==="seo"?seo(person,period,dailyOnly):media(person,period,brands));
+  result.push({name:person.name,brands:reportBrands(brands),subtitle:person.name+" | "+(person.brand||title)+" | "+period.label,rows:department==="content"?rows:rows.length?rows:[["","لا توجد بيانات مسجلة","","","",""]],...(department==="content"?{kind:"content" as const,headers:CONTENT_HEADERS}: {})});}
  return result;
 }
