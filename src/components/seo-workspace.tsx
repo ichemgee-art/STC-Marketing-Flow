@@ -486,7 +486,7 @@ export default function SeoWorkspace({slug,member,onBack}: {slug: string;member:
              onOpenPhoto={id=>{const idx=screenshots.findIndex(asset=>asset.id===id);if(idx>=0)setZoom(idx);}}/>
           :<SeoTargetBoard key={profile.id+"-"+period.month_key} profileId={profile.id} profileSlug={slug}
              monthKey={period.month_key} manager={manager} memberId={member.id}
-             onError={setError} onNotice={setToast}/>)}
+             onError={setError} onNotice={setToast} onUpdated={loadSnapshot}/>)}
       {section==="metrics"&&period&&profile&&period.period_kind==="month"&&
         (period.month_key<"2026-11"
           ?<SeoHistoricalView key={"historical-metrics-"+period.id} slug={slug} monthKey={period.month_key}

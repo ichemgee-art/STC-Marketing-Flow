@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, CheckCircle2, ClipboardCheck, Pencil, Plus, Target, X, Filter, Copy } from "lucide-react";
+import { CalendarDays, CheckCircle2, ClipboardCheck, Pencil, Plus, Target, X, Filter, Copy, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import SeoProgressEdit from "./seo-progress-edit";
 import {otherSeoSlug,sameTarget,targetCopyInsert,type TargetDefinition} from "@/lib/seo-target-copy";
@@ -24,10 +24,10 @@ function sumFor(t:SeoTarget,logs:SeoProgress[],day:string) {
 }
 function countAll(id:string, logs:SeoProgress[],monthKey:string) {return logs.filter(x=>x.target_id===id&&inCompanyMonth(x.work_date,monthKey)).reduce((sum,x)=>sum+x.done_count,0);}
 export default function SeoTargetBoard({
- profileId,profileSlug,monthKey,manager,memberId,onNotice,onError
+ profileId,profileSlug,monthKey,manager,memberId,onNotice,onError,onUpdated
 }:{
  profileId:string;profileSlug:string;monthKey:string;manager:boolean;memberId:string;
- onNotice:(text:string)=>void;onError:(text:string)=>void;
+ onNotice:(text:string)=>void;onError:(text:string)=>void;onUpdated?:()=>void|Promise<void>;
 }) {
  const cacheKey=memberId+":"+profileId+":"+monthKey;
  const recent=targetMemory.get(cacheKey);
@@ -113,6 +113,26 @@ export default function SeoTargetBoard({
    return {id,duplicate};
  }
  function targetError(e:unknown){return typeof e==="object"&&e!==null&&"message" in e?String(e.message):"مقدرناش نحفظ التارجت.";}
+ async function deleteTarget(target:SeoTarget){
+   if(!manager||targetLock.current||target.profile_id!==profileId||target.month_key!==monthKey)return;
+   targetLock.current=true;setBusy(true);
+   try{
+     const confirmed=await confirmInCurrentLanguage(
+       "هيتم حذف التارجت المحدد نهائيًا مع كل الإنجازات المسجلة عليه. نسخة الموظف التاني والتقرير اليومي مش هيتأثروا.\n"+target.title,
+       {title:"تأكيد حذف التارجت",confirmText:"حذف التارجت",tone:"danger"}
+     );
+     if(!confirmed)return;
+     const r=await supabase.from("stc_seo_targets").delete().eq("id",target.id).eq("profile_id",profileId).eq("month_key",monthKey).select("id");
+     if(r.error)throw r.error;
+     if(r.data?.length!==1)throw Error("التارجت مش موجود أو مش مسموح بحذفه.");
+     clearSeoTargetMemory();
+     setTargets(old=>old.filter(t=>t.id!==target.id));setProgress(old=>old.filter(p=>p.target_id!==target.id));
+     if(editing?.id===target.id){setEditing(null);setCreate(false);}
+     if(active===target.id)setActive(null);
+     await load();await onUpdated?.();
+     onNotice("تم حذف التارجت بنجاح.");
+   }catch(e){onError(targetError(e));}finally{targetLock.current=false;setBusy(false);}
+ }
  async function copyTarget(target:SeoTarget){
    if(!manager||!otherSlug||targetLock.current)return;
    targetLock.current=true;setBusy(true);
@@ -237,7 +257,7 @@ export default function SeoTargetBoard({
        {numeric&&<><div className="seo-live-figures"><strong>{done} <span>/ {target.target_count}</span></strong><small>{target.cadence==="daily"?"في اليوم":"في الشهر"}</small></div>
        <div className="seo-live-track"><div style={{width:pct+"%"}}/></div></>}
        <div className="seo-live-card-foot"><span>{numeric?<>{pct}% من المطلوب {target.cadence==="daily"?"النهارده":""}</>:completed?"تم التنفيذ":"مهمة بدون عدد"}</span>
-         {manager&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>{otherSlug&&<button type="button" className="seo-live-edit" disabled={busy} onClick={()=>void copyTarget(target)}><Copy size={14}/> نسخ إلى <span data-no-translate>{otherName}</span></button>}</div>}</div>
+         {manager&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>{otherSlug&&<button type="button" className="seo-live-edit" disabled={busy} onClick={()=>void copyTarget(target)}><Copy size={14}/> نسخ إلى <span data-no-translate>{otherName}</span></button>}<button type="button" className="seo-live-edit" style={{color:"#b42318"}} disabled={busy} onClick={()=>void deleteTarget(target)}><Trash2 size={14}/> حذف التارجت</button></div>}</div>
        {numeric&&target.cadence==="daily"&&<p className="seo-target-month-count">إجمالي اللي اتسجّل في الشهر: {all}</p>}
        {!manager&&!completed&&<button type="button" className="seo-live-done-btn" disabled={busy} onClick={()=>{setActive(active===target.id?null:target.id);setNote("");setAmount("1");}}>
          <ClipboardCheck size={17}/> {active===target.id?"اقفل تسجيل الإنجاز":"سجّل Done / إنجاز"}

@@ -1371,6 +1371,11 @@ const EN_ENTRIES: [string,string][] = [
   ["هيتم إنشاء نسخة من التارجت عند ساندرا في نفس الشهر. التارجت الأصلي وإنجازاته هيفضلوا زي ما هم.","A copy will be created for Sandra in the same month. The original target and its progress will remain unchanged."],
   ["هيتم إنشاء نسخة من التارجت عند محمد عمر في نفس الشهر. التارجت الأصلي وإنجازاته هيفضلوا زي ما هم.","A copy will be created for Mohamed Omar in the same month. The original target and its progress will remain unchanged."],
   ["تم نسخ التارجت بنجاح، والتارجت الأصلي محفوظ زي ما هو.","Target copied successfully. The original remains unchanged."],
+  ["تأكيد حذف التارجت","Confirm target deletion"],
+  ["حذف التارجت","Delete target"],
+  ["هيتم حذف التارجت المحدد نهائيًا مع كل الإنجازات المسجلة عليه. نسخة الموظف التاني والتقرير اليومي مش هيتأثروا.","The selected target and all its recorded achievements will be permanently deleted. The other employee's copy and the daily work report will not be affected."],
+  ["التارجت مش موجود أو مش مسموح بحذفه.","Target not found or deletion not permitted."],
+  ["تم حذف التارجت بنجاح.","Target deleted successfully."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)
