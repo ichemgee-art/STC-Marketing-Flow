@@ -117,13 +117,13 @@ export default function SeoTargetBoard({
    if(!manager||!otherSlug||targetLock.current)return;
    targetLock.current=true;setBusy(true);
    try{
-     if(!await confirmInCurrentLanguage("نسخ التارجت لنفس الشهر عند الموظف التاني بدون نقل الإنجازات؟"))return;
+     if(!await confirmInCurrentLanguage(otherSlug==="sandra"?"هيتم إنشاء نسخة من التارجت عند ساندرا في نفس الشهر. التارجت الأصلي وإنجازاته هيفضلوا زي ما هم.":"هيتم إنشاء نسخة من التارجت عند محمد عمر في نفس الشهر. التارجت الأصلي وإنجازاته هيفضلوا زي ما هم.",{title:"تأكيد نسخ التارجت",confirmText:"نسخ التارجت",tone:"normal"}))return;
      const dest=await getCopyDestination(target);
      if(dest.duplicate){onNotice("التارجت موجود بالفعل عند الموظف التاني في نفس الشهر.");return;}
      const r=await supabase.from("stc_seo_targets").insert(targetCopyInsert(target,dest.id,monthKey,memberId));
      if(r.error)throw r.error;
      clearSeoTargetMemory();await load();
-     onNotice("تم نسخ التارجت بدون نقل الإنجازات.");
+     onNotice("تم نسخ التارجت بنجاح، والتارجت الأصلي محفوظ زي ما هو.");
    }catch(e){onError(targetError(e));}finally{targetLock.current=false;setBusy(false);}
  }
  async function saveTarget(form:HTMLFormElement){

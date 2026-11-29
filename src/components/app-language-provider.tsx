@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Globe2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { translateText } from "@/lib/translate-ui";
-import { requestConfirmation } from "@/lib/dialogs";
+import { requestConfirmation, type ConfirmRequest } from "@/lib/dialogs";
 import "./app-language.css";
 
 export type AppLanguage = "ar" | "en";
@@ -25,12 +25,15 @@ const originalAttrs = new WeakMap<Element, Map<string, SourceRecord>>();
 const TRANSLATABLE_ATTRIBUTES = ["placeholder", "title", "aria-label", "alt"] as const;
 const IGNORE = "script,style,textarea,code,pre,svg,[data-no-translate],[contenteditable='true']";
 
-export function confirmInCurrentLanguage(message:string):Promise<boolean> {
+export function confirmInCurrentLanguage(message:string,options:Omit<ConfirmRequest,"message"|"resolve">={}):Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
-  // A branded in-app confirmation replaces the browser-native blocking popup.
-  return requestConfirmation(
-    document.documentElement.dataset.stcLanguage === "en" ? translateText(message) : message
-  );
+  const translate=(value:string)=>document.documentElement.dataset.stcLanguage==="en"?translateText(value):value;
+  return requestConfirmation(translate(message),{
+    ...options,
+    title:options.title?translate(options.title):undefined,
+    confirmText:options.confirmText?translate(options.confirmText):undefined,
+    cancelText:options.cancelText?translate(options.cancelText):undefined,
+  });
 }
 
 function blocked(element: Element | null): boolean {

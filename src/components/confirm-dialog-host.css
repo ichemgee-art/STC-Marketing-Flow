@@ -61,3 +61,5 @@
 @media(prefers-reduced-motion:reduce){
  .stc-confirm-overlay,.stc-confirm-modal{animation:none}
 }
+
+.stc-confirm-modal--normal .stc-confirm-symbol{background:#e8eff6!important;color:#253a55!important;box-shadow:inset 0 0 0 1px #d6e1ec}

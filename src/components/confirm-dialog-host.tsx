@@ -84,7 +84,7 @@ export default function ConfirmDialogHost() {
     <div className="stc-confirm-overlay" role="presentation" onMouseDown={(e) => {
       if (e.target === e.currentTarget) answer(false);
     }}>
-      <section id="stc-confirm-modal" className={"stc-confirm-modal" + (danger ? " stc-confirm-modal--danger" : "")}
+      <section id="stc-confirm-modal" className={"stc-confirm-modal" + (danger ? " stc-confirm-modal--danger" : request.tone==="normal"?" stc-confirm-modal--normal":"")}
         role="alertdialog" aria-modal="true" aria-labelledby="stc-confirm-title"
         aria-describedby="stc-confirm-message" dir="rtl">
         <div className="stc-confirm-topline">
@@ -95,7 +95,7 @@ export default function ConfirmDialogHost() {
         </div>
         <div className="stc-confirm-content">
           <div className="stc-confirm-symbol">
-            {danger ? <ShieldAlert size={29}/> : <AlertTriangle size={29}/>}
+            {danger ? <ShieldAlert size={29}/> : request.tone==="normal"?<Check size={29}/>:<AlertTriangle size={29}/>}
           </div>
           <h2 id="stc-confirm-title">{request.title || (danger ? "تأكيد الحذف" : "تأكيد الإجراء")}</h2>
           <p id="stc-confirm-message">{request.message}</p>

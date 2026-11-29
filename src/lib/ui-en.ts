@@ -1366,6 +1366,11 @@ const EN_ENTRIES: [string,string][] = [
   ["افتحي نفس الشهر عند الموظف التاني الأول، وبعدها انسخي التارجت.","Open the same month for the other employee first, then copy the target."],
   ["نسخ التارجت متاح للإدارة فقط.","Only management can copy targets."],
   ["اتسجّل الإنجاز ✅ وهتلاقيه في متابعة التارجت.","Achievement recorded in target tracking."],
+  ["تأكيد نسخ التارجت","Confirm target copy"],
+  ["نسخ التارجت","Copy target"],
+  ["هيتم إنشاء نسخة من التارجت عند ساندرا في نفس الشهر. التارجت الأصلي وإنجازاته هيفضلوا زي ما هم.","A copy will be created for Sandra in the same month. The original target and its progress will remain unchanged."],
+  ["هيتم إنشاء نسخة من التارجت عند محمد عمر في نفس الشهر. التارجت الأصلي وإنجازاته هيفضلوا زي ما هم.","A copy will be created for Mohamed Omar in the same month. The original target and its progress will remain unchanged."],
+  ["تم نسخ التارجت بنجاح، والتارجت الأصلي محفوظ زي ما هو.","Target copied successfully. The original remains unchanged."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)
