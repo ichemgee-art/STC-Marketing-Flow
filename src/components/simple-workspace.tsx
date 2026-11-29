@@ -81,7 +81,7 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
   const getExtra=useCallback(async()=>{
     const seq=++extraSerial.current;
     const [n,f,events]=await Promise.all([
-      supabase.from("stc_comments").select("*").eq("task_id",task.id).order("created_at",{ascending:false}).limit(15),
+      supabase.from("stc_comments").select("*").eq("task_id",task.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(15),
       supabase.from("stc_attachments").select("*").eq("task_id",task.id).order("created_at",{ascending:false}).limit(15),
       supabase.from("stc_events").select("id,actor_id,action,created_at")
         .eq("task_id",task.id).order("created_at",{ascending:false}).limit(12),
@@ -142,18 +142,34 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
       await run(async()=>{
         const r=submission?
           await supabase.from("stc_tasks").update({submission_note:body}).eq("id",task.id).eq("version",noteEdit.version).is("deleted_at",null).neq("status","approved").select("id"):
-          await supabase.from("stc_comments").update({body}).eq("id",noteEdit.id).eq("task_id",task.id).eq("version",noteEdit.version).select("id");
+          await supabase.from("stc_comments").update({body}).eq("id",noteEdit.id).eq("task_id",task.id).eq("version",noteEdit.version).is("deleted_at",null).select("id");
         if(r.error)throw r.error;
         if(r.data?.length!==1)throw Error("الملاحظة اتغيرت من جهاز تاني أو التاسك اتعتمد. راجع آخر نسخة قبل التعديل.");
         setNoteEdit(null);
       },"تم تعديل الملاحظة وتحديثها عند ناردين.",false);
     }finally{noteLock.current=false;}
   }
+  async function deleteNote(id:string,version:number){
+    if(!canEditNotes||busy||noteLock.current)return;
+    noteLock.current=true;
+    try{
+      if(!await confirmInCurrentLanguage("هتتمسح الملاحظة دي من عند التيم وناردين، من غير ما التاسك أو حالته يتغيروا.",{title:"تأكيد حذف الملاحظة",confirmText:"حذف الملاحظة",tone:"danger"}))return;
+      await run(async()=>{
+        const r=id==="submission"?
+          await supabase.from("stc_tasks").update({submission_note:""}).eq("id",task.id).eq("version",version).is("deleted_at",null).neq("status","approved").select("id"):
+          await supabase.from("stc_comments").update({deleted_at:new Date().toISOString()}).eq("id",id).eq("task_id",task.id).eq("version",version).is("deleted_at",null).select("id");
+        if(r.error)throw r.error;
+        if(r.data?.length!==1)throw Error("الملاحظة اتغيرت من جهاز تاني أو التاسك اتعتمد. راجع آخر نسخة قبل التعديل.");
+        if(id!=="submission")setOldNotes(old=>old.filter(n=>n.id!==id));
+        setNoteEdit(null);
+      },"تم حذف الملاحظة من عند التيم وناردين.",false);
+    }finally{noteLock.current=false;}
+  }
   function noteEditor(id:string,body:string,version:number,allowed:boolean){
     return noteEdit?.id===id&&allowed?<div className="easy-note-edit-form">
       <textarea aria-label="تعديل الملاحظة" rows={3} maxLength={10000} value={noteEdit.body} disabled={busy} onChange={e=>setNoteEdit(prev=>prev?{...prev,body:e.target.value}:null)}/>
       <div className="easy-note-edit-actions"><button type="button" className="easy-btn easy-btn--navy" disabled={busy||!noteEdit.body.trim()} onClick={()=>void saveEditedNote()}><Check size={15}/> حفظ الملاحظة</button><button type="button" className="easy-link-btn" disabled={busy} onClick={()=>setNoteEdit(null)}>إلغاء</button></div>
-    </div>:<><p data-no-translate>{body}</p>{allowed&&<button type="button" className="easy-link-btn easy-note-edit-button" disabled={busy||!!noteEdit} onClick={()=>beginNoteEdit(id,body,version)}><Pencil size={14}/> تعديل الملاحظة</button>}</>;
+    </div>:<><p data-no-translate>{body}</p>{allowed&&<div className="easy-note-edit-actions easy-note-edit-button"><button type="button" className="easy-link-btn" disabled={busy||!!noteEdit} onClick={()=>beginNoteEdit(id,body,version)}><Pencil size={14}/> تعديل الملاحظة</button><button type="button" className="easy-link-btn easy-danger" disabled={busy||!!noteEdit} onClick={()=>void deleteNote(id,version)}><Trash2 size={14}/> حذف الملاحظة</button></div>}</>;
   }
   async function saveEdit(form:HTMLFormElement){
     const f=new FormData(form);

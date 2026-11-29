@@ -280,6 +280,14 @@ async function main() {
   const managerNote=(await db.query<{id:string}>(`insert into public.stc_comments(task_id,body) values('${copy}','Manager note') returning id`)).rows[0].id;
   await asUser(shared);
   assert.equal((await db.query(`update public.stc_comments set body='Cannot overwrite' where id='${managerNote}' returning id`)).rows.length,0);
+  assert.equal((await db.query(`update public.stc_comments set deleted_at=now() where id='${managerNote}' returning id`)).rows.length,0);
+  const removable=(await db.query<{id:string}>(`insert into public.stc_comments(task_id,body) values('${copy}','Remove me') returning id`)).rows[0].id;
+  assert.equal((await db.query(`update public.stc_comments set deleted_at=now() where id='${removable}' and version=1 returning id`)).rows.length,1);
+  assert.equal((await db.query(`update public.stc_comments set body='Resurrect' where id='${removable}' returning id`)).rows.length,0);
+  await asUser(manager);
+  assert.equal((await db.query(`select id from public.stc_comments where id='${removable}' and deleted_at is null`)).rows.length,0);
+  assert.equal((await db.query(`select id from public.stc_comments where id='${removable}' and deleted_at is not null`)).rows.length,1);
+  await asUser(shared);
   await denied(`update public.stc_tasks set status='waiting_review' where id='${copy}'`);
   await db.exec(`update public.stc_tasks set text_deliverables='["One","Two"]' where id='${copy}'`);
   await db.exec(`update public.stc_tasks set status='waiting_review' where id='${copy}'`);
@@ -289,6 +297,8 @@ async function main() {
   await asUser(manager);
   assert.equal((await db.query<{submission_note:string}>(`select submission_note from public.stc_tasks where id='${copy}'`)).rows[0].submission_note,"Corrected submission note");
   await asUser(shared);
+  await db.exec(`update public.stc_tasks set submission_note='' where id='${copy}'`);
+  assert.equal((await db.query<{submission_note:string}>(`select submission_note from public.stc_tasks where id='${copy}'`)).rows[0].submission_note,"");
   await denied(`update public.stc_tasks set status='approved' where id='${copy}'`);
   await asUser(manager);
   await db.exec(`update public.stc_tasks set status='approved' where id='${copy}'`);
@@ -296,6 +306,7 @@ async function main() {
   assert.equal((await db.query(`select id from public.stc_notifications where task_id='${copy}' and kind='approved'`)).rows.length,1);
   assert.equal((await db.query(`update public.stc_comments set body='After approval' where id='${noteId}' returning id`)).rows.length,0);
   await denied(`update public.stc_tasks set submission_note='After approval' where id='${copy}'`);
+  assert.equal((await db.query(`update public.stc_comments set deleted_at=now() where id='${noteId}' returning id`)).rows.length,0);
   // Historical member identity remains assignable, but old access tokens are denied.
   await asUser(b);
   assert.equal((await db.query("select id from public.stc_members")).rows.length,0);

@@ -1391,6 +1391,10 @@ const EN_ENTRIES: [string,string][] = [
   ["اكتب ملاحظة من 1 إلى 10000 حرف.","Enter a note between 1 and 10,000 characters."],
   ["الملاحظة اتغيرت من جهاز تاني أو التاسك اتعتمد. راجع آخر نسخة قبل التعديل.","The note changed on another device or the task was approved. Check the latest version before editing."],
   ["تم تعديل الملاحظة وتحديثها عند ناردين.","Note updated and synced to management."],
+  ["تأكيد حذف الملاحظة","Confirm note deletion"],
+  ["حذف الملاحظة","Delete note"],
+  ["هتتمسح الملاحظة دي من عند التيم وناردين، من غير ما التاسك أو حالته يتغيروا.","This note will disappear for the team and management. The task and its status will remain unchanged."],
+  ["تم حذف الملاحظة من عند التيم وناردين.","Note removed for the team and management."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

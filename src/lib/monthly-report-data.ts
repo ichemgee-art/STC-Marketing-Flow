@@ -27,7 +27,7 @@ async function content(person:ReportPerson,period:ReportPeriod,brands:unknown[])
  for(const ids of chunks(tasks.map(t=>t.id))){
   const [e,c,f]=await Promise.all([
    pages((a,b)=>supabase.from("stc_events").select("id,task_id,action,created_at,details").in("task_id",ids).lt("created_at",end).order("id").range(a,b)),
-   pages((a,b)=>supabase.from("stc_comments").select("id,task_id,body,created_at").in("task_id",ids).gte("created_at",start).lt("created_at",end).order("id").range(a,b)),
+   pages((a,b)=>supabase.from("stc_comments").select("id,task_id,body,created_at").is("deleted_at",null).in("task_id",ids).gte("created_at",start).lt("created_at",end).order("id").range(a,b)),
    pages((a,b)=>supabase.from("stc_attachments").select("id,task_id,filename,size,created_at").in("task_id",ids).gte("created_at",start).lt("created_at",end).order("id").range(a,b))
   ]);events.push(...e);comments.push(...c.filter(x=>inReportPeriod(x.created_at,period)));attachments.push(...f.filter(x=>inReportPeriod(x.created_at,period)));
  }

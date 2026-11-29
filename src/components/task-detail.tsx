@@ -45,6 +45,7 @@ export default function TaskDetail({
         .from("stc_comments")
         .select("*")
         .eq("task_id", task.id)
+        .is("deleted_at", null)
         .order("created_at"),
       supabase
         .from("stc_attachments")
@@ -73,7 +74,7 @@ export default function TaskDetail({
       .on(
         "postgres_changes",
         {
-          event: "INSERT",
+          event: "*",
           schema: "public",
           table: "stc_comments",
           filter: `task_id=eq.${task.id}`,
