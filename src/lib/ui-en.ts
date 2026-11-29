@@ -1402,6 +1402,19 @@ const EN_ENTRIES: [string,string][] = [
   ["إجمالي الساعات بعد التعديل:","Total hours after correction:"],
   ["الفترة مش متاحة للتعديل.","This work period cannot be edited."],
   ["الفترة اتعدلت من جهاز تاني. الغي التعديل وافتح أحدث نسخة.","The period changed on another device. Cancel editing and open the latest version."],
+  ["في نسخة أحدث من المحتوى. مسودتك محفوظة.","A newer version exists. Your draft is saved."],
+  ["شوف أحدث نسخة","View latest version"],
+  ["احتفظ بمسودتي","Keep my draft"],
+  ["استخدم أحدث نسخة","Use latest version"],
+  ["تعارض في التعديل","Editing conflict"],
+  ["في نسخة أحدث من المحتوى. هل تريد الاحتفاظ بمسودتك وتعديلها على أحدث نسخة؟","A newer version exists. Keep your draft and edit against the latest version?"],
+  ["اكتب بيانات الحملة قبل الإرسال، أو وضح إن النتائج لسه غير متاحة.","Enter campaign data or indicate that results are not yet available."],
+  ["آخر تحديث:","Last synced:"],
+  ["في حملات متاحة مش مختارة للتقرير.","Some available campaigns are not selected."],
+  ["في حملات متاحة مش مختارة. تكملي التقرير من غيرها؟","Some campaigns are not selected. Continue without them?"],
+  ["راجعي الحملات","Review campaigns"],
+  ["كملي التصدير","Continue export"],
+  ["تم إلغاء التصدير لمراجعة الحملات.","Export cancelled to review campaigns."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

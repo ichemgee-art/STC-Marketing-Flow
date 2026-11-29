@@ -10,3 +10,5 @@ test("weekly SEO target ratio uses correct company cycle, full monthly quota, an
  const r=weeklySeoTargets(s,"stc",period);assert.equal(r.length,3);assert.equal(r.find(t=>t.id==="nov")?.percent,16.67);assert.equal(r.find(t=>t.id==="dec")?.percent,16.67);assert.equal(r.find(t=>t.id==="qual")?.percent,null);
  const report=makeWeeklyReport(s,"stc",period,{},"","","seo");assert.equal(report.sections.length,2);assert.equal(report.sections[1].chart,"seo-target");assert.equal(report.sections[0].rows.length,2);
 });
+
+test("weekly counts use approval snapshot not subsequent task metadata",()=>{const snap={report_brand:"stc",report_category:"design",actual_quantity:7};const s={...source,tasks:[],events:[{task_id:"removed",action:"approved",created_at:"2026-11-22T12:00:00Z",details:{after:snap}}]};assert.equal(weeklyTotals(s,"stc",period).rows[0].total,7);});

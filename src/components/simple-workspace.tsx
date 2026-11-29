@@ -13,6 +13,7 @@ import {ReportTaskFields,reportTaskValues} from "./report-task-fields";
 import {seoMetricLabel} from "@/lib/seo-metric-labels";
 import { notifySound, unlockSound, type SoundKind } from "@/lib/notification-sound";
 import { readableError, createRefreshScheduler } from "@/lib/workspace-quality";
+import {loadPages} from "@/lib/load-pages";
 import { confirmInCurrentLanguage } from "./app-language-provider";
 import { clearFlowLocation, getFlowLocation, setFlowLocation } from "@/lib/flow-location";
 import type { Task, Member, Notice, Attachment, Comment } from "@/lib/domain";
@@ -58,12 +59,18 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
   });
   const [edit,setEdit]=useState(false);
   const [actual,setActual]=useState(String(task.actual_quantity??task.requested_quantity??1));
-  const [texts,setTexts]=useState<string[]>(()=>task.text_deliverables?.length?[...task.text_deliverables]:[""]);
-  const [textDirty,setTextDirty]=useState(false);
-  const textVersion=useRef(task.version);
+  const textKey="stc-flow2:text-draft:"+member.id+":"+task.id;
+  const [storedText]=useState<{values:string[];version:number}|null>(()=>{try{if(manager)return null;const raw=JSON.parse(sessionStorage.getItem(textKey)||"null");return raw&&Array.isArray(raw.values)&&raw.values.length>0&&raw.values.every((v:unknown)=>typeof v==="string")&&Number.isInteger(raw.version)?raw:null;}catch{return null;}});
+  const [texts,setTexts]=useState<string[]>(()=>storedText?.values||(task.text_deliverables?.length?[...task.text_deliverables]:[""]));
+  const [textDirty,setTextDirty]=useState(!!storedText);
+  const textVersion=useRef(storedText?.version??task.version);
   const textTask=isTextTask(task.report_category);
   useEffect(()=>{if(!textDirty){setTexts(task.text_deliverables?.length?[...task.text_deliverables]:[""]);textVersion.current=task.version;}},[task.version,task.text_deliverables,textDirty]);
-  function editTexts(next:string[]){if(!textDirty)textVersion.current=task.version;setTexts(next);setTextDirty(true);}
+  function persistTexts(values:string[],version:number){try{sessionStorage.setItem(textKey,JSON.stringify({values,version}));}catch{}}
+  function clearTextDraft(){try{sessionStorage.removeItem(textKey);}catch{}setTextDirty(false);}
+  function editTexts(next:string[]){if(!textDirty)textVersion.current=task.version;persistTexts(next,textVersion.current);setTexts(next);setTextDirty(true);}
+  async function rebaseText(){if(!await confirmInCurrentLanguage("في نسخة أحدث من المحتوى. هل تريد الاحتفاظ بمسودتك وتعديلها على أحدث نسخة؟",{title:"تعارض في التعديل",confirmText:"احتفظ بمسودتي",tone:"normal"}))return;textVersion.current=task.version;persistTexts(texts,task.version);setErr("");}
+
   const editVersion=useRef(task.version);
   const [taskEvents,setTaskEvents]=useState<{id:string;actor_id:string|null;action:string;created_at:string}[]>([]);
   useEffect(()=>{
@@ -81,10 +88,9 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
   const getExtra=useCallback(async()=>{
     const seq=++extraSerial.current;
     const [n,f,events]=await Promise.all([
-      supabase.from("stc_comments").select("*").eq("task_id",task.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(15),
-      supabase.from("stc_attachments").select("*").eq("task_id",task.id).order("created_at",{ascending:false}).limit(15),
-      supabase.from("stc_events").select("id,actor_id,action,created_at")
-        .eq("task_id",task.id).order("created_at",{ascending:false}).limit(12),
+      loadPages((a,b)=>supabase.from("stc_comments").select("*").eq("task_id",task.id).is("deleted_at",null).order("created_at",{ascending:false}).order("id").range(a,b)),
+      loadPages((a,b)=>supabase.from("stc_attachments").select("*").eq("task_id",task.id).order("created_at",{ascending:false}).order("id").range(a,b)),
+      loadPages((a,b)=>supabase.from("stc_events").select("id,actor_id,action,created_at").eq("task_id",task.id).order("created_at",{ascending:false}).order("id").range(a,b)),
     ]);
     if(seq!==extraSerial.current)return;
     if(!n.error)setOldNotes(n.data||[]);
@@ -96,6 +102,10 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
     const channel=supabase.channel("task-notes-"+member.id+"-"+task.id)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_comments",filter:"task_id=eq."+task.id},scheduled.request)
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"stc_comments",filter:"task_id=eq."+task.id},scheduled.request)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_attachments",filter:"task_id=eq."+task.id},scheduled.request)
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"stc_attachments",filter:"task_id=eq."+task.id},scheduled.request)
+      .on("postgres_changes",{event:"DELETE",schema:"public",table:"stc_attachments"},scheduled.request)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_events",filter:"task_id=eq."+task.id},scheduled.request)
       .subscribe(state=>{if(state==="SUBSCRIBED")scheduled.request();});
     void getExtra();
     const resume=()=>{if(document.visibilityState==="visible")scheduled.request();};
@@ -119,10 +129,11 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
       const r=await supabase.from("stc_tasks").update(values).eq("id",task.id).eq("version",task.version).is("deleted_at",null).select("id");
       if(r.error)throw r.error;
       if(!r.data?.length)throw new Error("التاسك اتغيّر من حساب تاني. اقفله وافتحه تاني.");
+      if(values.text_deliverables)clearTextDraft();
     },status==="waiting_review"?"تمام! التاسك اتسلّم وناردين جالها إشعار.":status==="approved"?"تم الاعتماد! صاحب التاسك جاله إشعار بالموافقة.":status==="changes_requested"?"تمام، التعديلات وصلت لصاحب التاسك.":"تم تحديث التاسك بنجاح.");
   }
   async function saveTexts(){
-    await run(async()=>{if(textVersion.current!==task.version)throw Error("المحتوى اتعدّل من جهاز تاني. اقفل الكارد وافتحه تاني.");const r=await supabase.from("stc_tasks").update({text_deliverables:texts}).eq("id",task.id).eq("version",textVersion.current).select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("المحتوى اتعدّل من جهاز تاني. اقفل الكارد وافتحه تاني.");await refresh();setTextDirty(false);}, "المحتوى اتحفظ وظهر للتيم.",false);
+    await run(async()=>{if(textVersion.current!==task.version)throw Error("المحتوى اتعدّل من جهاز تاني. اقفل الكارد وافتحه تاني.");const r=await supabase.from("stc_tasks").update({text_deliverables:texts}).eq("id",task.id).eq("version",textVersion.current).select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("المحتوى اتعدّل من جهاز تاني. اقفل الكارد وافتحه تاني.");await refresh();clearTextDraft();}, "المحتوى اتحفظ وظهر للتيم.",false);
   }
   async function saveNote(){
     if(!note.trim())return;
@@ -219,7 +230,8 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
       {task.status==="approved"&&<div className="easy-green-note"><CheckCircle2 size={22}/> ناردين وافقت على التاسك، عاش! 🎉</div>}
       {task.status==="waiting_review"&&<div className="easy-yellow-note"><Clock3 size={20}/>{manager?"التاسك ده مستني موافقتك.":"التاسك اتسلّم ومستني ناردين تراجعه."}</div>}
       {task.status==="changes_requested"&&!manager&&<div className="easy-yellow-note"><AlertCircle size={20}/> ناردين عايزة تعديلات. عدّل وابعت تاني.</div>}
-      {textTask&&!edit&&<TextDeliverables kind={task.report_category==="caption"?"caption":"content"} values={texts} onChange={editTexts} readOnly={manager||task.status==="waiting_review"||task.status==="approved"} busy={busy} dirty={textDirty} onSave={()=>void saveTexts()}/>}
+      {textTask&&!manager&&textDirty&&textVersion.current!==task.version&&task.status!=="approved"&&task.status!=="waiting_review"&&<div className="easy-error"><p>في نسخة أحدث من المحتوى. مسودتك محفوظة.</p><details><summary>شوف أحدث نسخة</summary>{(task.text_deliverables||[]).map((v,i)=><p key={i} data-no-translate>{v}</p>)}</details><button type="button" disabled={busy} onClick={()=>void rebaseText()}>احتفظ بمسودتي</button><button type="button" disabled={busy} onClick={()=>{clearTextDraft();setTexts(task.text_deliverables?.length?[...task.text_deliverables]:[""]);textVersion.current=task.version;}}>استخدم أحدث نسخة</button></div>}
+      {textTask&&!edit&&<TextDeliverables kind={task.report_category==="caption"?"caption":"content"} values={texts} onChange={editTexts} readOnly={manager||task.status==="waiting_review"||task.status==="approved"} busy={busy||(!manager&&textDirty&&textVersion.current!==task.version)} dirty={textDirty} onSave={()=>void saveTexts()}/>}
       {!edit&&task.status!=="approved"&&<div className="easy-note-entry">
         <label htmlFor="easy-note">عندك ملاحظة؟ <small>(اختياري)</small></label>
         <textarea id="easy-note" value={note} onChange={e=>setNote(e.target.value)} rows={3} placeholder="اكتب ملاحظتك هنا لو حابب…"/>
@@ -343,6 +355,7 @@ export default function SimpleWorkspace(){
   const [showNotices,setShowNotices]=useState(false),[online,setOnline]=useState(false);
   const [reviewExpanded,setReviewExpanded]=useState(false);
   const [taskLimit,setTaskLimit]=useState(24);
+  const [noticeLimit,setNoticeLimit]=useState(40);
   const noticeRef=useRef<HTMLElement|null>(null);
   const bellRef=useRef<HTMLButtonElement|null>(null);
   useEffect(()=>{
@@ -407,9 +420,9 @@ export default function SimpleWorkspace(){
     if(m.error){setErr(m.error.message);return;}
     if(!m.data?.active){setMember(null);setErr("الحساب مش متفعل. كلم ناردين.");return;}
     const [t,p,n,sp,mp,storagePerm]=await Promise.all([
-      supabase.from("stc_tasks").select("*").is("deleted_at",null).order("updated_at",{ascending:false}).limit(1000),
+      loadPages((a,b)=>supabase.from("stc_tasks").select("*").is("deleted_at",null).order("updated_at",{ascending:false}).order("id").range(a,b)),
       supabase.from("stc_members").select("*").eq("active",true),
-      supabase.from("stc_notifications").select("*").order("created_at",{ascending:false}).limit(80),
+      loadPages((a,b)=>supabase.from("stc_notifications").select("*").order("created_at",{ascending:false}).order("id").range(a,b)),
       supabase.from("stc_seo_profiles").select("id,slug,member_id,display_name,brand"),
       supabase.from("stc_media_profiles").select("id,slug,member_id,display_name"),
       supabase.rpc("stc_can_view_storage"),
@@ -481,6 +494,7 @@ export default function SimpleWorkspace(){
         if(soundRole.current==="manager"&&n.status==="pending_review"&&n.submitted_by!==userId)notifySound(userId,"review","media:"+n.id+":"+n.updated_at,n.updated_at);
         if(soundRole.current==="member"&&n.status==="approved"&&n.submitted_by===userId)notifySound(userId,"approved","media:"+n.id+":"+n.updated_at,n.updated_at);
       })
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"stc_notifications"},scheduled.request)
       .on("postgres_changes",{event:"DELETE",schema:"public",table:"stc_notifications"},scheduled.request)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_notifications"},payload=>{
         const n=payload.new as Notice;
@@ -490,7 +504,7 @@ export default function SimpleWorkspace(){
         const message=n.kind==="waiting_review"?"سلّم التاسك ومستني مراجعتك"
           :n.kind==="approved"?"تم الاعتماد"
           :n.kind==="changes_requested"?"ناردين طلبت تعديل"
-          :n.kind==="updated"?"ناردين عدّلت التاسك"
+          :n.kind==="updated"?"التاسك اتعدل"
           :n.kind==="assigned"||n.kind==="reassigned"?"جالك تاسك جديد":"جالك تحديث";
         announce((n.actor_name?n.actor_name+": ":"")+message+(n.task_title?" — "+n.task_title:""));
         scheduled.request();
@@ -553,6 +567,7 @@ export default function SimpleWorkspace(){
   if(!manager)visible.sort((a,b)=>priorityOf(a)-priorityOf(b)||
     (a.due_date||"9999").localeCompare(b.due_date||"9999"));
   const unread=notices.filter(n=>!n.read_at).length;
+  useEffect(()=>{const old=document.title;document.title=(unread?"("+unread+") ":"")+"STC Marketing Flow";return()=>{document.title=old;};},[unread]);
   const reviewCount=reviewTasks.length+seoReviews.length+mediaPending;
   useEffect(()=>{setTaskLimit(24);},[userId,tab,flowFilter,reviewOnly]);
   const seoReviewCount=Object.values(seoPending).reduce((sum,n)=>sum+n,0);
@@ -782,7 +797,8 @@ export default function SimpleWorkspace(){
     </main>
     {showNotices&&<aside ref={noticeRef} id="stc-notices-panel" aria-label="الإشعارات" className="easy-notifications"><div className="easy-notification-top"><strong>الإشعارات {unread>0?"("+unread+" جديد)":""}</strong><button className="easy-icon" aria-label="إغلاق الإشعارات" onClick={()=>{setShowNotices(false);bellRef.current?.focus();}}><X size={18}/></button></div>
       {!notices.length&&<p>مفيش إشعارات لسه.</p>}
-      {notices.map(n=><button key={n.id} className={"easy-notification "+(!n.read_at?"unread":"")} onClick={()=>void clickNotice(n)}><b>{n.kind==="waiting_review"?"تاسك مستني مراجعتك":n.kind==="approved"?"تم الاعتماد":n.kind==="changes_requested"?"مطلوب تعديل":n.kind==="deleted"?"التاسك اتمسح":n.kind==="updated"?"التاسك اتعدل":"تحديث جديد"}</b><span>{n.actor_name?n.actor_name+" · ":""}{n.task_title||tasks.find(t=>t.id===n.task_id)?.title||"تاسك"}</span><small>{new Date(n.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</small></button>)}
+      {notices.slice(0,noticeLimit).map(n=><button key={n.id} className={"easy-notification "+(!n.read_at?"unread":"")} onClick={()=>void clickNotice(n)}><b>{n.kind==="waiting_review"?"تاسك مستني مراجعتك":n.kind==="approved"?"تم الاعتماد":n.kind==="changes_requested"?"مطلوب تعديل":n.kind==="deleted"?"التاسك اتمسح":n.kind==="updated"?"التاسك اتعدل":"تحديث جديد"}</b><span>{n.actor_name?n.actor_name+" · ":""}{n.task_title||tasks.find(t=>t.id===n.task_id)?.title||"تاسك"}</span><small>{new Date(n.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</small></button>)}
+      {notices.length>noticeLimit&&<button className="easy-read-all" onClick={()=>setNoticeLimit(n=>n+40)}>عرض المزيد</button>}
       {unread>0&&<button className="easy-read-all" onClick={()=>void(async()=>{const r=await supabase.from("stc_notifications").update({read_at:new Date().toISOString()}).is("read_at",null);if(r.error)setErr(r.error.message);else await refresh();})()}><CheckCheck size={17}/> علّمي الكل مقروء</button>}
     </aside>}
     {selected&&member&&<TaskDialog key={selected.id} task={selected} member={member} team={team} close={closeTask} refresh={refresh} notify={announce}/>}

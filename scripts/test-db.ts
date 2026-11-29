@@ -252,6 +252,11 @@ async function main() {
   assert.equal((await db.query(`update public.stc_seo_progress set done_count=1 where id='${progress}' returning id`)).rows.length,0);
   await asUser(manager);
   assert.equal((await db.query(`select id from public.stc_seo_progress where id='${progress}'`)).rows.length,1);
+  await denied(`insert into public.stc_seo_targets(profile_id,month_key,title,target_count) values('${profile}','2026-11','QA target',null)`);
+  const created=(await db.query<{result:{id:string;copied:number}}>(`select public.stc_create_seo_month('${profile}','2099-12','QA month',true) as result`)).rows[0].result;
+  assert.equal(created.copied,1);
+  await denied(`select public.stc_create_seo_month('${profile}','2099-12','QA month',true)`);
+  await asUser(a);await denied(`select public.stc_create_seo_month('${profile}','2099-11','QA month',false)`);await asUser(manager);
   // Target deletion must be manager-only and must not affect an independent target.
   const independent=(await db.query<{id:string}>(`insert into public.stc_seo_targets(profile_id,month_key,title,target_count) values('${profile}','2026-12','QA target copy',1) returning id`)).rows[0].id;
   await asUser(a);

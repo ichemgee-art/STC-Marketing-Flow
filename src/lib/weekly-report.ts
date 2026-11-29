@@ -31,10 +31,13 @@ export type Allocations=Record<string,Allocation>;
 export const emptyAllocation:Allocation={published:"",next:"",unused:""};
 export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod){
  const totals:Record<string,number>={};let missing=0;let unknown=0;
- for(const t of source.tasks){
-  const approved=source.events.find(e=>e.task_id===t.id&&e.action==="approved"&&inReportPeriod(e.created_at,period));
-  if(!approved)continue;
-  if(!t.report_brand){missing++;continue;}
+ const seen=new Set<string>();
+ for(const approved of source.events.filter(e=>e.action==="approved"&&inReportPeriod(e.created_at,period))){
+  if(seen.has(approved.task_id))continue;seen.add(approved.task_id);
+  const current=source.tasks.find(t=>t.id===approved.task_id);
+  const snap=approved.details?.after;
+  const t=snap&&Object.prototype.hasOwnProperty.call(snap,"report_brand")?snap:current;
+  if(!t?.report_brand){missing++;continue;}
   if(t.report_brand!==brand)continue;
   if(!t.report_category||t.actual_quantity==null||!Number.isInteger(Number(t.actual_quantity))||Number(t.actual_quantity)<0){unknown++;continue;}
   const category=t.report_category;

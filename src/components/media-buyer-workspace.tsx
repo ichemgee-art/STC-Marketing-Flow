@@ -184,6 +184,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
   if(fields.start_date&&fields.end_date&&fields.end_date<fields.start_date){
    setError("تاريخ النهاية مينفعش يكون قبل البداية.");return;
   }
+  if(![fields.campaign_post,fields.campaign_goal,fields.results,fields.note,fields.start_date,fields.end_date].some(v=>v.trim())&&amount===null){setError("اكتب بيانات الحملة قبل الإرسال، أو وضح إن النتائج لسه غير متاحة.");return;}
   setBusy(true);setError("");
   try{
    if(!navigator.onLine)throw new Error("الإنترنت مش متصل. المسودة محفوظة.");

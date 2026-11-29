@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {loadPages} from "../src/lib/load-pages";
+test("all pages, including final short page",async()=>{const rows=Array.from({length:1201},(_,i)=>i);const r=await loadPages((a,b)=>Promise.resolve({data:rows.slice(a,b+1),error:null}));assert.deepEqual(r.data,rows);});
+test("failure never masquerades as a complete partial dataset",async()=>{const r=await loadPages((a,b)=>Promise.resolve(a?{data:null,error:{message:"network"}}:{data:Array.from({length:500},(_,i)=>i),error:null}));assert.equal(r.error?.message,"network");assert.deepEqual(r.data,[]);});

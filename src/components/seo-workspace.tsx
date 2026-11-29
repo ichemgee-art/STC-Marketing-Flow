@@ -300,42 +300,17 @@ export default function SeoWorkspace({slug,member,onBack}: {slug: string;member:
     if(periods.some(p=>p.month_key===newMonth)){setError("الشهر ده موجود بالفعل، اختاريه من التابات.");return;}
     setCreatingMonth(true);setError("");
     try{
-      let copied:{title:string;details:string;target_count:number|null;target_unit:string;cadence:string}[]=[];
-      let sourceMonth="";
-      if(copyPreviousTargets){
-        const past=await supabase.from("stc_seo_targets")
-          .select("title,details,target_count,target_unit,cadence,month_key")
-          .eq("profile_id",profile.id).lt("month_key",newMonth)
-          .order("month_key",{ascending:false}).limit(100);
-        if(past.error)throw past.error;
-        sourceMonth=past.data?.[0]?.month_key||"";
-        if(!sourceMonth)throw new Error("مفيش تارجت سابق ننسخه. شيلي علامة النسخ وافتحي الشهر من غير تارجت.");
-        copied=(past.data||[]).filter(t=>t.month_key===sourceMonth)
-          .map(t=>({title:t.title,details:t.details,target_count:t.target_count,target_unit:t.target_unit,cadence:t.cadence}));
-      }
       const date=new Date(newMonth+"-01T12:00:00Z");
       const label=new Intl.DateTimeFormat("ar-EG",{month:"long",year:"numeric",timeZone:"UTC"}).format(date);
-      const result=await supabase.from("stc_seo_periods").insert({
-        profile_id:profile.id,source_sheet:"from-system-"+newMonth,
-        source_filename:"خطة من السيستم",source_sha256:"manual:"+slug+":"+newMonth,
-        month_key:newMonth,label,period_kind:"month",cells:{},links:{},comments:{},image_count:0,
-      }).select("id").single();
-      if(result.error)throw result.error;
-      if(copied.length){
-        const inserted=await supabase.from("stc_seo_targets").insert(copied.map(t=>({
-          ...t,profile_id:profile.id,month_key:newMonth,created_by:member.id
-        })));
-        if(inserted.error){
-          await refresh();
-          throw new Error("الشهر اتفتح، لكن نسخ التارجت فشل: "+inserted.error.message+" . افتحي الشهر وأضيفي التارجت يدويًا.");
-        }
-      }
+      const result=await supabase.rpc("stc_create_seo_month",{p_profile:profile.id,p_month:newMonth,p_label:label,p_copy:copyPreviousTargets});
+      if(result.error)throw Error(result.error.message);
+      const copied=Number(result.data?.copied||0),sourceMonth=String(result.data?.source_month||"");
       setShowMonthCreator(false);setCopyPreviousTargets(false);setNewMonth("");
       setFlowLocation(member.id,{view:"seo",person:slug,section,month:newMonth},"push");
       if(result.data)setSelected(result.data.id);
       await refresh();
-      setToast(copied.length?
-        "الشهر الجديد اتفتح واتنسخ "+copied.length+" تارجت من "+sourceMonth+"، من غير إنجازات قديمة.":
+      setToast(copied?
+        "الشهر الجديد اتفتح واتنسخ "+copied+" تارجت من "+sourceMonth+"، من غير إنجازات قديمة.":
         "الشهر الجديد اتفتح. دلوقتي ناردين تقدر تحدد التارجت.");
     }catch(e){setError(e instanceof Error?e.message:"مقدرناش نفتح الشهر.");}
     finally{setCreatingMonth(false);}

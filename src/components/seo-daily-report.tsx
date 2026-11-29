@@ -43,11 +43,14 @@ export default function SeoDailyReport({
   });
   const [start,setStart]=useState("09:00");
   const [end,setEnd]=useState("17:00");
-  const [activity,setActivity]=useState("");
+  const activityKey=(d:string)=>"stc:seo-hours-draft:"+member.id+":"+profileId+":"+d;
+  const readActivity=(d:string)=>{try{return manager?"":sessionStorage.getItem(activityKey(d))||"";}catch{return "";}};
+  const [activity,setActivity]=useState(()=>readActivity(date));
+  function changeActivity(value:string){setActivity(value);try{if(value)sessionStorage.setItem(activityKey(date),value);else sessionStorage.removeItem(activityKey(date));}catch{}}
   const [saving,setSaving]=useState(false);
   const lock=useRef(false);
   const [editing,setEditing]=useState<{id:string;version:number;date:string;start:string;end:string}|null>(null);
-  const changeDate=(value:string)=>{setEditing(null);setDate(value);};
+  const changeDate=(value:string)=>{setEditing(null);setDate(value);setActivity(readActivity(value));};
   const [detailsOpen,setDetailsOpen]=useState(true);
   const monthEntries=useMemo(()=>entries.filter(e=>e.profile_id===profileId&&!!monthKey&&inCompanyMonth(e.work_date,monthKey)),[entries,profileId,monthKey]);
   const days=useMemo(()=>[...new Set([date,...monthEntries.map(e=>e.work_date)])].filter(d=>!!monthKey&&inCompanyMonth(d,monthKey)).sort().reverse(),[date,monthEntries,monthKey]);
@@ -61,7 +64,7 @@ export default function SeoDailyReport({
     if(!validWorkPeriod(from,to)){
       onError("اتأكد من مواعيد البداية والنهاية.");return;
     }
-    if(!activity.trim()||activity.trim().length<2){
+    if(!activity.trim()||activity.trim().length<2||activity.trim().length>3000){
       onError("اكتب باختصار اشتغلت على إيه خلال الفترة دي.");return;
     }
     if(overlapsWorkPeriod(rows,from,to)){
@@ -74,7 +77,7 @@ export default function SeoDailyReport({
         activities:activity.trim(),created_by:member.id,
       });
       if(result.error)throw result.error;
-      setActivity("");await onRefresh();onNotice("اتحفظ تقرير الفترة دي، والساعات اتحسبت.");
+      changeActivity("");await onRefresh();onNotice("اتحفظ تقرير الفترة دي، والساعات اتحسبت.");
     } catch(e) { onError(hoursError(e)); }
     finally {lock.current=false;setSaving(false);}
   }
@@ -135,7 +138,7 @@ export default function SeoDailyReport({
       <div className="seo-daily-entry-fields">
         <WorkTimeInput label="من الساعة" value={start} onChange={setStart}/>
         <WorkTimeInput label="للساعة" value={end} onChange={setEnd}/>
-        <label className="seo-daily-activity">عملت إيه؟<textarea rows={2} value={activity} onChange={e=>setActivity(e.target.value)} placeholder="مثلاً: تحديث 3 صفحات، كتابة جزء من بلوج، مراجعة Search Console…" required/></label>
+        <label className="seo-daily-activity">عملت إيه؟<textarea rows={2} value={activity} maxLength={3000} onChange={e=>changeActivity(e.target.value)} placeholder="مثلاً: تحديث 3 صفحات، كتابة جزء من بلوج، مراجعة Search Console…" required/><small>{activity.length} / 3000</small></label>
       </div>
       <button type="submit" disabled={saving||!!editing}><Plus size={17}/>{saving?"بنسجّل…":"سجّل الساعات والشغل"}</button>
     </form>}
