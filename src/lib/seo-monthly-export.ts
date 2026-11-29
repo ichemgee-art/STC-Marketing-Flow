@@ -1,10 +1,12 @@
+import {reportLabel,departmentRow} from "./report-localization";
+import {localizedSections,type ReportLanguage} from "./weekly-report-language";
 /** Browser XLSX export: all user-supplied strings are literal inline cells, never formulas. */
 export type ReportHour={work_date:string;start_minutes:number;end_minutes:number;activities:string};
 export type ReportAchievement={work_date:string;title:string;unit:string;qualitative?:boolean;done_count:number;note:string};
 import {companyReportMonth,companyMonthRange,type ReportPeriod} from "./report-period";
 import {formatReportClock} from "./report-clock";
 import {reportBrands,reportBrandTitle,type ReportBrand,type ReportLogo} from "./report-branding";
-type Report={profileName:string;brand:string;monthKey:string;hours:ReportHour[];done:ReportAchievement[];period?:ReportPeriod;hoursOnly?:boolean;logos?:ReportLogo[]};
+type Report={profileName:string;brand:string;monthKey:string;hours:ReportHour[];done:ReportAchievement[];period?:ReportPeriod;hoursOnly?:boolean;logos?:ReportLogo[];lang?:ReportLanguage};
 export function monthBounds(month:string){return companyMonthRange(month);}
 
 type Cell={v:string|number;s:number};
@@ -16,9 +18,9 @@ const header=(labels:string[])=>labels.map(v=>c(v,1));
 const duration=(m:number)=>c(m/1440,4);
 const day=(s:string)=>c(Date.parse(s+"T00:00:00Z")/86400000+25569,2);
 const time=(m:number)=>c(formatReportClock(m));
-function sheet(rows:Cell[][],widths:number[]){
+function sheet(rows:Cell[][],widths:number[],lang:ReportLanguage="ar"){
  const end=String.fromCharCode(64+widths.length);
- return xml+'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("")+'</cols><sheetData>'+rows.map((row,i)=>{
+ return xml+'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0" rightToLeft="'+(lang==="ar"?"1":"0")+'"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("")+'</cols><sheetData>'+rows.map((row,i)=>{
   const rn=i+1,ht=i===0?30:i===3?28:Math.min(250,Math.max(23,...row.map(x=>typeof x.v==="string"?x.v.split("\n").reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/65)),0)*20:23)));
   return '<row r="'+rn+'" ht="'+ht+'" customHeight="1">'+row.map((x,j)=>{
    const ref=String.fromCharCode(65+j)+rn;
@@ -44,21 +46,22 @@ function zip(files:Record<string,string|Uint8Array>){
 }
 export function buildSeoMonthlyWorkbook(report:Report){
  const period=report.period??companyReportMonth(report.monthKey);
+ const lang=report.lang??"ar",L=(v:string)=>reportLabel(v,lang);
  const {first,next}=period,inMonth=(s:string)=>s>=first&&s<next;
  const hours=report.hours.filter(h=>inMonth(h.work_date)).sort((a,b)=>a.work_date.localeCompare(b.work_date)||a.start_minutes-b.start_minutes);
  const done=(report.hoursOnly?[]:report.done).filter(h=>inMonth(h.work_date)).sort((a,b)=>a.work_date.localeCompare(b.work_date));
  const days=[...new Set([...hours.map(h=>h.work_date),...done.map(h=>h.work_date)])].sort();
  const total=hours.reduce((n,h)=>n+h.end_minutes-h.start_minutes,0);
- const prefix=(title:string,labels:string[])=>[[c(title,1)],[c(report.profileName+" | "+report.brand+" | "+period.label)],[c("إجمالي ساعات الفترة"),c(total/1440,5)],header(labels)];
+ const prefix=(title:string,labels:string[])=>[[c(title,1)],[c(report.profileName+" | "+report.brand+" | "+period.label)],[c(L("إجمالي ساعات الفترة")),c(total/1440,5)],header(labels.map(L))];
  const brandTitle=reportBrandTitle(reportBrands([report.brand]));
- const detail=prefix(brandTitle+" | فترات العمل",["التاريخ","من الساعة","إلى الساعة","مدة الفترة","الأعمال المنفذة"]);
- for(const h of hours)detail.push([day(h.work_date),time(h.start_minutes),time(h.end_minutes),duration(h.end_minutes-h.start_minutes),c(h.activities)]);
- const daily=prefix(brandTitle+" | ملخص التقرير",["التاريخ","إجمالي ساعات اليوم","عدد الفترات","الأعمال المسجلة",...(report.hoursOnly?[]:["عدد سجلات Done"])]);
+ const detail=prefix(brandTitle+" | "+L("فترات العمل"),["التاريخ","من الساعة","إلى الساعة","مدة الفترة","الأعمال المنفذة"]);
+ for(const h of hours)detail.push([day(h.work_date),c(formatReportClock(h.start_minutes,lang)),c(formatReportClock(h.end_minutes,lang)),duration(h.end_minutes-h.start_minutes),c(h.activities)]);
+ const daily=prefix(brandTitle+" | "+L("ملخص التقرير"),["التاريخ","إجمالي ساعات اليوم","عدد الفترات","الأعمال المسجلة",...(report.hoursOnly?[]:["عدد سجلات Done"])]);
  for(const date of days){const rows=hours.filter(h=>h.work_date===date);daily.push([day(date),duration(rows.reduce((n,h)=>n+h.end_minutes-h.start_minutes,0)),c(rows.length),c(rows.map(h=>h.activities).join("\n")),...(report.hoursOnly?[]:[c(done.filter(h=>h.work_date===date&&h.done_count>0).length)])]);}
- const achievements=prefix(brandTitle+" | الإنجازات المسجلة Done",["التاريخ","التارجت","المنفذ","حالة التنفيذ","الملاحظات"]);
- for(const h of done)achievements.push([day(h.work_date),c(h.title),c(h.qualitative?"":h.done_count),c(h.done_count===0?"لم يتم التنفيذ":h.qualitative?"تم التنفيذ":""),c(h.note||"")]);
- const names=[period.fileKey===report.monthKey?"ملخص الشهر":"ملخص الفترة","فترات العمل","الإنجازات"],sheets=[sheet(daily,[17,23,17,85,22]),sheet(detail,[17,23,23,18,85]),sheet(achievements,[17,42,15,20,75])];
- return packWorkbook(report.hoursOnly?names.slice(0,2):names,report.hoursOnly?[sheet(daily,[17,23,17,85]),sheets[1]]:sheets,report.logos);
+ const achievements=prefix(brandTitle+" | "+L("الإنجازات المسجلة Done"),["التاريخ","التارجت","المنفذ","حالة التنفيذ","الملاحظات"]);
+ for(const h of done)achievements.push([day(h.work_date),c(h.title),c(h.qualitative?"":h.done_count),c(L(h.done_count===0?"لم يتم التنفيذ":h.qualitative?"تم التنفيذ":"")),c(h.note||"")]);
+ const names=[period.fileKey===report.monthKey?"ملخص الشهر":"ملخص الفترة","فترات العمل","الإنجازات"].map(L),sheets=[sheet(daily,[17,23,17,85,22],lang),sheet(detail,[17,23,23,18,85],lang),sheet(achievements,[17,42,15,20,75],lang)];
+ return packWorkbook(report.hoursOnly?names.slice(0,2):names,report.hoursOnly?[sheet(daily,[17,23,17,85],lang),sheets[1]]:sheets,report.logos);
 }
 function packWorkbook(names:string[],sheets:string[],logos:ReportLogo[]=[]){
  const files:Record<string,string|Uint8Array>={
@@ -94,22 +97,22 @@ function packWorkbook(names:string[],sheets:string[],logos:ReportLogo[]=[]){
 }
 
 export type DepartmentSheet={name:string;subtitle:string;rows:(string|number)[][];kind?:"content";headers?:string[];brands?:ReportBrand[]};
-export function buildDepartmentWorkbook(reports:DepartmentSheet[],logos:ReportLogo[]=[]){
+export function buildDepartmentWorkbook(reports:DepartmentSheet[],logos:ReportLogo[]=[],lang:ReportLanguage="ar"){
  const used=new Set<string>();
  const names=reports.map(r=>{
   const base=r.name.replace(/[\\/?*\[\]:]/g," ").replace(/^'+|'+$/g,"").trim().slice(0,28)||"Report";
   let name=base,i=2;while(used.has(name.toLowerCase()))name=base.slice(0,26)+" "+i++;
   used.add(name.toLowerCase());return name;
  });
- const sheets=reports.map(r=>sheet([[c(reportBrandTitle(r.brands||reportBrands([]))+" | تقرير الفترة",1)],[c(r.subtitle)],[c("البيانات المسجلة في السيستم")],header(r.headers??["التاريخ","النوع","العمل / العنوان","التفاصيل","الحالة","القيمة / المدة"]),...r.rows.map(row=>row.map(v=>c(v)))],r.kind==="content"?[42,100,20,20,27]:[23,24,42,105,24,22]));
+ const sheets=reports.map(r=>sheet([[c(reportBrandTitle(r.brands||reportBrands([]))+" | "+reportLabel("تقرير الفترة",lang),1)],[c(r.subtitle.split(" | ").map(v=>reportLabel(v,lang)).join(" | "))],[c(reportLabel("البيانات المسجلة في السيستم",lang))],header((r.headers??["التاريخ","النوع","العمل / العنوان","التفاصيل","الحالة","القيمة / المدة"]).map(v=>reportLabel(v,lang))),...r.rows.map(row=>departmentRow(row,r.kind,lang).map(v=>c(v)))],r.kind==="content"?[42,100,20,20,27]:[23,24,42,105,24,22],lang));
  return packWorkbook(names,sheets,logos);
 }
 
 import type {WeeklyPayload} from "./weekly-report";
-export function buildWeeklyWorkbook(report:WeeklyPayload,logo:Uint8Array){
+export function buildWeeklyWorkbook(report:WeeklyPayload,logo:Uint8Array,lang:ReportLanguage="en"){
  const names=[...report.sections.map((s,i)=>s.title.includes("Team Achievements")?"Achievements":s.title.includes("Utilization")?"Utilization":s.title.includes("Social Media")?"Social media":s.chart==="seo-target"?"SEO targets":s.title.includes("SEO")?"SEO daily":s.title.includes("Campaigns")?"Campaigns":s.title.includes("WhatsApp")?"WhatsApp":"Section "+(i+1)),"Report notes"];
- const sections=[...report.sections,{title:"Report notes",headers:["Prepared by","Role","Notes"],rows:[["Nardine Gamal","Marketing Manager",report.notes]]}];
- const sheets=sections.map(section=>sheet([[c(section.title,1)],[c(report.brand==="stc"?"STC":"iChem")],[c(report.first+" — "+report.last) ],header(section.headers),...section.rows.map(row=>row.map(v=>c(v)))],section.headers.map((_,i)=>i===2?55:28)));
+ const sections=[...localizedSections(report,lang),{title:lang==="ar"?"ملاحظات التقرير":"Report notes",headers:lang==="ar"?["إعداد","الوظيفة","ملاحظات"]:["Prepared by","Role","Notes"],rows:[["Nardine Gamal","Marketing Manager",report.notes]]}];
+ const sheets=sections.map(section=>sheet([[c(section.title,1)],[c(report.brand==="stc"?"STC":"iChem")],[c(report.first+" — "+report.last) ],header(section.headers),...section.rows.map(row=>row.map(v=>c(v)))],section.headers.map((_,i)=>i===2?55:28),lang));
  const png=new DataView(logo.buffer,logo.byteOffset,logo.byteLength);const width=logo.byteLength>=24?png.getUint32(16):1,height=logo.byteLength>=24?png.getUint32(20):1;const scale=Math.min(1100000/Math.max(1,width),450000/Math.max(1,height));const cx=Math.max(1,Math.round(width*scale)),cy=Math.max(1,Math.round(height*scale));
  const drawing=xml+'<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="'+cx+'" cy="'+cy+'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Company logo"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="'+rel+'" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>';
  const linked=sheets.map(s=>s.replace('</worksheet>','<drawing xmlns:r="'+rel+'" r:id="rId1"/></worksheet>'));

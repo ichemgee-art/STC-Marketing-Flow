@@ -6,7 +6,7 @@ export function reportWord(value:string,lang:ReportLanguage){return lang==="ar"?
 export function localizedSections(report:WeeklyPayload,lang:ReportLanguage):WeeklySection[]{
  return report.sections.map(section=>{
  const cols=section.headers.map((h,i)=>["Work type","Category","Status","Platform","Source","Metric"].includes(h)?i:-1).filter(i=>i>=0);
- return {...section,title:reportWord(section.title,lang),headers:section.headers.map(h=>reportWord(h,lang)),rows:section.rows.map(row=>row.map((v,i)=>typeof v==="string"&&(cols.includes(i)||(section.title.includes("SEO")&&(section.headers[i]==="Work"||section.headers[i]==="Target"))||((section.headers[i]==="Quantity"||section.headers[i]==="Count"||section.headers[i]==="Published posts"||section.headers[i]==="Daily budget")&&v==="Not recorded"))?reportWord(v,lang):v))};
+ return {...section,title:reportWord(section.title,lang),headers:section.headers.map(h=>reportWord(h,lang)),rows:section.rows.map(row=>row.map((v,i)=>typeof v==="string"&&(cols.includes(i)||(section.title.includes("SEO")&&(section.headers[i]==="Work"||section.headers[i]==="Target"))||((section.headers[i]==="Quantity"||section.headers[i]==="Count"||section.headers[i]==="Published posts"||section.headers[i]==="Daily budget"||section.headers[i]==="Actual spend"||section.headers[i]==="Result count")&&v==="Not recorded"))?reportWord(v,lang):v))};
  });
 }
 
