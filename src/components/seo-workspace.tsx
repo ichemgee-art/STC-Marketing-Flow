@@ -31,7 +31,7 @@ type Asset = {
  anchor_col: number; object_path: string; mime_type: string;
  target_id?: string | null; origin?: "workbook" | "manual"; uploaded_by?: string | null;
 };
-type Hours = { id: string; profile_id: string; work_date: string; start_minutes: number; end_minutes: number; activities: string; created_by: string };
+type Hours = import("./seo-daily-report").SeoHours;
 type Entry = { address: string; value: string; row: number; column: number; link?: string; comment?: string };
 type SeoCacheEntry = { at:number;profile:Profile;periods:Period[];hours:Hours[];selectedId:string|null };
 const seoMemory = new Map<string,SeoCacheEntry>();

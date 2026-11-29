@@ -1,9 +1,10 @@
 // Real Postgres engine with Supabase auth/storage stand-ins. Never touches hosted data.
 import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 async function main() {
-  const db = new PGlite();
+  const db = new PGlite({extensions:{btree_gist}});
   await db.exec(`create role anon; create role authenticated; create schema auth; create schema storage;
  create table auth.users(id uuid primary key);
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
@@ -228,6 +229,19 @@ async function main() {
   await db.exec("reset role");
   const profile=(await db.query<{id:string}>(`insert into public.stc_seo_profiles(slug,display_name,brand,site_url,member_id) values('qa-seo','QA SEO','STC','https://example.com','${a}') returning id`)).rows[0].id;
   await asUser(manager);
+  await asUser(a);
+  const hour=(await db.query<{id:string}>(`insert into public.stc_seo_hours(profile_id,work_date,start_minutes,end_minutes,activities) values('${profile}','2026-11-23',480,1020,'QA work') returning id`)).rows[0].id;
+  assert.equal((await db.query(`update public.stc_seo_hours set end_minutes=900 where id='${hour}' and version=1 returning id`)).rows.length,1);
+  assert.equal((await db.query(`update public.stc_seo_hours set end_minutes=960 where id='${hour}' and version=1 returning id`)).rows.length,0);
+  await denied(`insert into public.stc_seo_hours(profile_id,work_date,start_minutes,end_minutes,activities) values('${profile}','2026-11-23',890,960,'Overlap')`);
+  await db.exec(`insert into public.stc_seo_hours(profile_id,work_date,start_minutes,end_minutes,activities) values('${profile}','2026-11-23',900,960,'Adjacent')`);
+  await denied(`update public.stc_seo_hours set end_minutes=930 where id='${hour}'`);
+  await denied(`update public.stc_seo_hours set activities='Changed' where id='${hour}'`);
+  await asUser(b);
+  assert.equal((await db.query(`update public.stc_seo_hours set end_minutes=800 where id='${hour}' returning id`)).rows.length,0);
+  await asUser(manager);
+  assert.equal((await db.query<{minutes:number}>(`select end_minutes-start_minutes as minutes from public.stc_seo_hours where id='${hour}'`)).rows[0].minutes,420);
+  assert.equal((await db.query(`update public.stc_seo_hours set end_minutes=800 where id='${hour}' returning id`)).rows.length,0);
   const target=(await db.query<{id:string}>(`insert into public.stc_seo_targets(profile_id,month_key,title,target_count) values('${profile}','2026-11','QA target',1) returning id`)).rows[0].id;
   await db.exec(`update public.stc_seo_targets set target_count=null where id='${target}'`);
   await asUser(a);

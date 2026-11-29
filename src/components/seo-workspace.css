@@ -803,3 +803,12 @@
 }
 
 .seo-clock-field{border:0;padding:0;margin:0;min-width:0}.seo-clock-field legend{font-size:12.5px;font-weight:800;color:#566e87;margin-bottom:5px}.seo-clock-input{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:6px}.seo-clock-input select{width:100%;min-width:0;min-height:43px;border:1px solid #dbe4ec;border-radius:9px;background:white;color:#253a55;padding:7px;font:inherit}.seo-clock-range{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}.seo-clock-text{white-space:nowrap}.seo-day-heading{margin:0!important}.seo-day-toggle{display:flex;align-items:center;gap:8px;width:100%;background:transparent;color:#253a55;border:0;padding:5px 0;text-align:start;font:inherit;cursor:pointer}.seo-day-toggle>svg:last-child{margin-inline-start:auto;transition:transform .18s}.seo-day-toggle>svg.is-open{transform:rotate(180deg)}#seo-day-details:not([hidden]){padding-top:12px}#seo-day-details[hidden]{display:none!important}.seo-daily-timeline article p{unicode-bidi:plaintext}.seo-daily-timeline article:has(>button) .seo-daily-time{padding-inline-end:40px}
+
+.seo-daily-timeline article .seo-hours-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.seo-daily-timeline article .seo-hours-actions button{position:static;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;height:auto;min-height:36px;padding:7px 12px;background:#253a55;color:#fff;border:1px solid transparent;border-radius:8px;font:inherit;font-size:12px;font-weight:700}
+.seo-daily-timeline article .seo-hours-actions button.secondary{background:#fff;color:#253a55;border-color:#dbe4ec}
+.seo-daily-timeline article .seo-hours-actions button.danger{background:#fff5f3;color:#a44b3c;border-color:#f1d9d2}
+.seo-daily-timeline article .seo-hours-actions button:disabled{opacity:.5;cursor:not-allowed}
+.seo-hours-edit{display:grid;gap:10px;padding:12px;border:1px solid #dbe4ec;border-radius:10px;background:#fff}
+.seo-hours-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.seo-hours-edited{font-size:11px;color:#637c96}
+@media(max-width:600px){.seo-hours-edit-fields{grid-template-columns:1fr}}

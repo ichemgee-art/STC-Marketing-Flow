@@ -1395,6 +1395,13 @@ const EN_ENTRIES: [string,string][] = [
   ["حذف الملاحظة","Delete note"],
   ["هتتمسح الملاحظة دي من عند التيم وناردين، من غير ما التاسك أو حالته يتغيروا.","This note will disappear for the team and management. The task and its status will remain unchanged."],
   ["تم حذف الملاحظة من عند التيم وناردين.","Note removed for the team and management."],
+  ["تعديل الساعات","Edit hours"],
+  ["حذف الفترة","Delete work period"],
+  ["تم تعديل الساعات","Hours edited"],
+  ["تم تعديل الساعات وتحديث الإجمالي عند ناردين.","Hours corrected; management totals updated."],
+  ["إجمالي الساعات بعد التعديل:","Total hours after correction:"],
+  ["الفترة مش متاحة للتعديل.","This work period cannot be edited."],
+  ["الفترة اتعدلت من جهاز تاني. الغي التعديل وافتح أحدث نسخة.","The period changed on another device. Cancel editing and open the latest version."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)
