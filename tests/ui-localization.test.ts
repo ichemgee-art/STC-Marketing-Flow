@@ -7,6 +7,8 @@ test("manager screenshot labels translate completely",()=>{
  assert.equal(translateText(" تاسكات Esraa ")," Tasks — Esraa ");
 });
 test("dynamic labels and SEO notifications preserve data",()=>{
+ assert.equal(translateText("تطوير وتعديل الأنظمة"),"Software Development & Maintenance");
+ assert.equal(translateText("أيام العمل المسجلة"),"Recorded work days");
  assert.equal(translateText("عرض المزيد (24)"),"Show more (24)");
  assert.equal(translateText("تفاصيل اليوم (3)"),"Today's details (3)");
  assert.equal(translateText("مقارنة الموقع · 2026-11"),"Website comparison · 2026-11");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useRef } from "react";
-import { CalendarDays, Clock3, Plus, Trash2, ChevronDown, Pencil, Check } from "lucide-react";
+import { CalendarDays, Clock3, Plus, Trash2, Pencil, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {companyMonthRange,inCompanyMonth,companyDefaultDay} from "@/lib/report-period";
 import MonthlyReports from "./monthly-reports";
@@ -39,7 +39,10 @@ export default function SeoDailyReport({
   const manager=member.role==="manager";
   const [date,setDate]=useState(()=>{
     const now=cairoToday();
-    return monthKey?companyDefaultDay(monthKey,now):now;
+    const preferred=monthKey?companyDefaultDay(monthKey,now):now;
+    if(!manager||!monthKey)return preferred;
+    const recorded=entries.filter(e=>e.profile_id===profileId&&inCompanyMonth(e.work_date,monthKey)).map(e=>e.work_date).sort().reverse();
+    return recorded.includes(preferred)?preferred:recorded[0]||preferred;
   });
   const [start,setStart]=useState("09:00");
   const [end,setEnd]=useState("17:00");
@@ -51,7 +54,6 @@ export default function SeoDailyReport({
   const lock=useRef(false);
   const [editing,setEditing]=useState<{id:string;version:number;date:string;start:string;end:string}|null>(null);
   const changeDate=(value:string)=>{setEditing(null);setDate(value);setActivity(readActivity(value));};
-  const [detailsOpen,setDetailsOpen]=useState(true);
   const monthEntries=useMemo(()=>entries.filter(e=>e.profile_id===profileId&&!!monthKey&&inCompanyMonth(e.work_date,monthKey)),[entries,profileId,monthKey]);
   const days=useMemo(()=>[...new Set([date,...monthEntries.map(e=>e.work_date)])].filter(d=>!!monthKey&&inCompanyMonth(d,monthKey)).sort().reverse(),[date,monthEntries,monthKey]);
   const rows=monthEntries.filter(e=>e.work_date===date).sort((a,b)=>a.start_minutes-b.start_minutes);
@@ -124,7 +126,7 @@ export default function SeoDailyReport({
       <div className="seo-daily-actions">
         <label className="seo-daily-picker"><CalendarDays size={18}/> اليوم<input type="date" value={date}
           min={monthKey?companyMonthRange(monthKey).first:undefined} max={monthKey?companyMonthRange(monthKey).last:undefined}
-          disabled={saving} onChange={e=>{if(monthKey&&inCompanyMonth(e.target.value,monthKey))changeDate(e.target.value);}}/></label>
+          disabled={saving||!!editing} onChange={e=>{if(monthKey&&inCompanyMonth(e.target.value,monthKey))changeDate(e.target.value);}}/></label>
         <MonthlyReports department="seo" member={member} people={[{id:profileId,name:profileName,brand}]} initialMonth={monthKey||undefined} scopeLabel="تصدير التقرير اليومي" dailyOnly/>
       </div>
     </div>
@@ -142,15 +144,19 @@ export default function SeoDailyReport({
       </div>
       <button type="submit" disabled={saving||!!editing}><Plus size={17}/>{saving?"بنسجّل…":"سجّل الساعات والشغل"}</button>
     </form>}
+    <nav className="seo-day-navigation" aria-label="أيام العمل المسجلة">
+      <div className="seo-day-nav-title"><CalendarDays size={19}/><div><strong>أيام العمل المسجلة</strong><p>اختار يوم لعرض تفاصيله</p></div></div>
+      <div className="seo-day-buttons">{days.map(d=>{const dayRows=monthEntries.filter(e=>e.work_date===d);const minutes=dayRows.reduce((sum,e)=>sum+e.end_minutes-e.start_minutes,0);return <button type="button" key={d} aria-pressed={d===date} className={d===date?"selected":""} disabled={saving||!!editing} onClick={()=>changeDate(d)}><CalendarDays size={17}/><span><strong><bdi>{d.split("-").reverse().join("/")}</bdi></strong><small>{timeLabel(minutes)}</small></span>{d===date&&<Check size={17}/>}</button>;})}</div>
+    </nav>
     <div className="seo-daily-column-grid" style={{gridTemplateColumns:"minmax(0,1fr)"}}>
       <div className="seo-daily-block">
-        <h3 className="seo-day-heading"><button type="button" className="seo-day-toggle" aria-expanded={detailsOpen} aria-controls="seo-day-details" onClick={()=>setDetailsOpen(v=>!v)}><Clock3 size={19}/><span>تفاصيل اليوم ({rows.length})</span><ChevronDown size={19} className={detailsOpen?"is-open":""}/></button></h3>
-        <div id="seo-day-details" hidden={!detailsOpen}>
+        <h3 className="seo-day-heading"><Clock3 size={19}/><span>تفاصيل اليوم ({rows.length})</span><bdi className="seo-selected-date">{date.split("-").reverse().join("/")}</bdi></h3>
+        <div id="seo-day-details">
         {!rows.length&&<p className="seo-daily-muted">مفيش ساعات متسجّلة لليوم ده.</p>}
         <div className="seo-daily-timeline">{rows.map(row=><article key={row.id}>
           <div className="seo-daily-time"><div className="seo-clock-range"><span>من</span> <ClockText minutes={row.start_minutes}/> <span>إلى</span> <ClockText minutes={row.end_minutes}/></div>
             <small>{timeLabel(row.end_minutes-row.start_minutes)}</small></div>
-          <p>{row.activities}</p>
+          <p className="seo-activity-text">{row.activities.split(/(https?:\/\/[^\s<>"]+)/gi).map((part,index)=>{if(!/^https?:\/\//i.test(part))return part;try{const url=new URL(part);if(url.protocol!=="https:"&&url.protocol!=="http:")return part;return <a key={index} href={url.href} target="_blank" rel="noopener noreferrer" dir="ltr">{part}</a>;}catch{return part;}})}</p>
           {row.edited_at&&<small className="seo-hours-edited">تم تعديل الساعات</small>}
           {!manager&&row.created_by===member.id&&(editing?.id===row.id?<form className="seo-hours-edit" onSubmit={e=>{e.preventDefault();void saveHoursEdit();}}>
             <div className="seo-hours-edit-fields"><WorkTimeInput label="من الساعة" value={editing.start} onChange={v=>setEditing(old=>old?{...old,start:v}:null)}/><WorkTimeInput label="للساعة" value={editing.end} onChange={v=>setEditing(old=>old?{...old,end:v}:null)}/></div>
@@ -160,8 +166,5 @@ export default function SeoDailyReport({
         </article>)}</div></div>
       </div>
     </div>
-    <details className="seo-daily-history"><summary>شوف تقارير الأيام التانية ({days.length})</summary>
-      <div>{days.map(d=><button type="button" key={d} className={d===date?"selected":""} disabled={saving} onClick={()=>changeDate(d)}>{d}</button>)}</div>
-    </details>
   </section>;
 }
