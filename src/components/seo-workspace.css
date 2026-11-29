@@ -784,16 +784,20 @@
 .seo-live-extra .seo-progress-history{margin-top:0}
 @supports (grid-template-rows:subgrid){
  .seo-live-card-grid{grid-auto-rows:auto;align-items:stretch}
- .seo-live-card{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:8px;min-height:0}
+ .seo-live-card{display:grid;grid-row:span 7;grid-template-rows:subgrid;row-gap:8px;min-height:0}
  .seo-live-intro{grid-row:1}
- .seo-live-stats{grid-row:2;margin-top:0}
- .seo-live-actions{grid-row:3;align-self:start}
- .seo-live-extra{grid-row:4;align-self:start}
+ .seo-live-stats{display:grid;grid-row:2/span 4;grid-template-rows:subgrid;margin-top:0;row-gap:7px;justify-content:stretch}
+ .seo-live-stats .seo-live-figures{grid-row:1;align-self:end}
+ .seo-live-stats .seo-live-track{grid-row:2;align-self:center}
+ .seo-live-stats .seo-live-card-foot{grid-row:3}
+ .seo-live-stats .seo-target-month-count{grid-row:4}
+ .seo-live-actions{grid-row:6;align-self:start}
+ .seo-live-extra{grid-row:7;align-self:start}
  .seo-live-extra:empty{display:block;min-height:0}
 }
 @media(max-width:650px){
  .seo-live-card{min-height:0;padding:16px;gap:10px}
- .seo-live-stats{margin-top:0}
+ .seo-live-stats{display:flex;margin-top:0}
  .seo-live-card-grid .seo-live-card{grid-row:auto;grid-template-rows:auto;display:flex}
  .seo-live-card-grid .seo-live-extra:empty{display:none}
 }
