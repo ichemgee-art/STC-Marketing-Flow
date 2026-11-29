@@ -27,6 +27,21 @@ export async function loadWeeklySource(){
 }
 export type WeeklySource=Awaited<ReturnType<typeof loadWeeklySource>>;
 export type Allocation={published:string;next:string;unused:string};
+export type Carryover=Record<string,number>;
+export function carryoverFromArchives(archives:readonly {payload:WeeklyPayload;created_at:string}[],brand:Brand,period:ReportPeriod):Carryover{
+ const d=(s:string)=>Date.parse(s+"T00:00:00Z");
+ if(d(period.last)-d(period.first)!==6*86400000)return {};
+ const previous=archives.filter(a=>a.payload.brand===brand&&d(a.payload.last)===d(period.first)-86400000&&d(a.payload.last)-d(a.payload.first)===6*86400000&&a.payload.sections.some(s=>s.title.includes("Deliverables Utilization"))).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+ const section=previous?.payload.sections.find(s=>s.title.includes("Deliverables Utilization"));if(!section)return {};
+ const next=section.headers.indexOf("Next week");if(next<0)return {};
+ const out:Carryover={};for(const row of section.rows){const key=Object.keys(cats).find(k=>cats[k]===row[0]),quantity=Number(row[next]);if(key&&Number.isSafeInteger(quantity)&&quantity>0)out[key]=quantity;}
+ return out;
+}
+export function weeklyUsageRows(rows:{key:string;label:string;total:number}[],carry:Carryover={}){
+ const result=rows.map(r=>({...r,newTotal:r.total,carried:carry[r.key]||0,total:r.total+(carry[r.key]||0)}));
+ for(const [key,carried] of Object.entries(carry))if(carried>0&&!result.some(r=>r.key===key))result.push({key,label:cats[key]||"Other",newTotal:0,carried,total:carried});
+ return result;
+}
 export type Allocations=Record<string,Allocation>;
 export const emptyAllocation:Allocation={published:"",next:"",unused:""};
 export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod){
@@ -84,15 +99,16 @@ export function weeklySeoTargets(source:WeeklySource,brand:Brand,period:ReportPe
  return result.sort((a,b)=>a.month.localeCompare(b.month)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
 }
 export const formatSeoDuration=(minutes:number)=>Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0");
-export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,posts:Record<string,string>,whatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[]):WeeklyPayload{
+export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,posts:Record<string,string>,whatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
  const {rows}=weeklyTotals(source,brand,period);
  const achievements:WeeklyRow[]=rows.map(r=>[r.label,r.total]);
- const usageRows:WeeklyRow[]=rows.map(r=>{const a=allocationValues(r.total,allocations[r.key]);if(!a.valid)throw Error("Invalid allocation");return [r.label,r.total,...a.values,a.remaining];});
+ const hasCarry=Object.values(carry).some(n=>n>0);
+ const usageRows:WeeklyRow[]=weeklyUsageRows(rows,carry).map(r=>{const a=allocationValues(r.total,allocations[r.key]);if(!a.valid)throw Error("Invalid allocation");return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining]:[r.label,r.total,...a.values,a.remaining];});
  const seoRows:WeeklyRow[]=weeklySeo(source,brand,period).map(r=>[r.date,r.activities.join("\n"),formatSeoDuration(r.minutes)]);
  const mediaRows:WeeklyRow[]=weeklyCampaigns(source,brand,period).filter(({brief})=>selectedCampaigns.includes(brief.id)).map(({brief:b,result:r})=>[r?.campaign_post||b.post_url,r?.campaign_goal||b.instructions||"",r?.daily_budget??"Not recorded",r?.currency||"",r?.start_date||"",r?.end_date||"",r?.results||"Not recorded",r?.status||"Assigned",r?.actual_spend??"Not recorded",r?.results_count??"Not recorded",r?.result_label||""]);
  const sections:WeeklySection[]=[
  {title:"01 — Team Achievements",headers:["Work type","Completed quantity"],rows:achievements},
- {title:"02 — Deliverables Utilization",headers:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified"],rows:usageRows},
+ {title:"02 — Deliverables Utilization",headers:hasCarry?["Work type","Completed quantity","Carried from previous week","Available quantity","Published / used","Next week","Unused","Not classified"]:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified"],rows:usageRows},
  {title:"03 — Social Media Posting",headers:["Platform","Published posts","Source"],rows:platforms.map(p=>[p,posts[p]?.trim()?Number(posts[p]):"Not recorded","Manager entry"])},
  {title:"04 — SEO Achievements",headers:["Date","Work performed","Hours worked (h:mm)"],rows:seoRows},
  {title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Results","Status","Actual spend","Result count","Result type"],rows:mediaRows},

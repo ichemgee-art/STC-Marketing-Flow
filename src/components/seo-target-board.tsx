@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CheckCircle2, ClipboardCheck, Pencil, Plus, Target, X, Filter, Copy, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import SeoProgressEdit from "./seo-progress-edit";
+import LegacyProgressReview from "./legacy-progress-review";
 import {otherSeoSlug,sameTarget,targetCopyInsert,type TargetDefinition} from "@/lib/seo-target-copy";
 import {confirmInCurrentLanguage} from "./app-language-provider";
 import {companyMonthRange,inCompanyMonth,companyDefaultDay} from "@/lib/report-period";
@@ -281,7 +282,7 @@ export default function SeoTargetBoard({
        {entries.length>0&&<details className="seo-progress-history"><summary>آخر الإنجازات والملاحظات ({entries.length})</summary>
          {entries.map(entry=><div key={entry.id}><b>{numeric?entry.done_count:entry.done_count>0?"تم التنفيذ":"لم يتم التنفيذ"} · {entry.work_date}</b>{!inCompanyMonth(entry.work_date,monthKey)&&<small>تسجيل سابق خارج الفترة</small>}{entry.note&&<p data-no-translate>{entry.note}</p>}{!manager&&entry.created_by===memberId&&<SeoProgressEdit entry={entry} qualitative={!numeric} onSaved={load} onNotice={onNotice} onError={onError}/>}</div>)}
        </details>}
-       {legacy.length>0&&<details className="seo-progress-history"><summary>تسجيلات قديمة خارج الفترة ({legacy.length})</summary>{legacy.map(entry=><div key={entry.id}><b>{entry.work_date} · {numeric?entry.done_count:entry.done_count>0?"تم التنفيذ":"لم يتم التنفيذ"}</b>{entry.note&&<p data-no-translate>{entry.note}</p>}</div>)}</details>}
+       {legacy.length>0&&<details className="seo-progress-history"><summary>تسجيلات قديمة خارج الفترة ({legacy.length})</summary>{legacy.map(entry=><div key={entry.id}><b>{entry.work_date} · {numeric?entry.done_count:entry.done_count>0?"تم التنفيذ":"لم يتم التنفيذ"}</b>{entry.note&&<p data-no-translate>{entry.note}</p>}{manager&&<LegacyProgressReview target={target} entry={entry} onSaved={load}/>}</div>)}</details>}
        </div>
       </article>;
     })}</div>

@@ -1447,6 +1447,16 @@ const EN_ENTRIES: [string,string][] = [
   ["الحسابات المتصلة الآن","Accounts online now"],
   ["آخر اتصال خلال 90 ثانية — حالة تقريبية للحساب، مش للشخص داخل Team.","Seen within 90 seconds — approximate account status, not individual team member status."],
   ["غير متصل","Offline"],
+  ["مراجعة سجل قديم","Review legacy entry"],
+  ["تأكيد المراجعة","Confirm review"],
+  ["احتفظ بالسجل القديم","Retain legacy entry"],
+  ["تم نقله للشهر الصحيح","Transferred to the correct month"],
+  ["تمت المراجعة — محفوظ كسجل قديم","Reviewed — retained as legacy entry"],
+  ["مفيش تارجت مطابق مفتوح في الشهر الصحيح.","No matching active target in the correct month."],
+  ["الشهر الصحيح:","Correct month:"],
+  ["المنفذ الجديد","New work"],
+  ["مرحّل","Carried"],
+  ["المتاح","Available"],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

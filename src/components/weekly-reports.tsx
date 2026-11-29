@@ -6,10 +6,11 @@ import DepartmentNotices from "./department-notices";
 import {supabase} from "@/lib/supabase";
 import {reportPeriod} from "@/lib/report-period";
 import {browserDraftStore,readSelection,readDraft,saveSelection,saveDraft,type Selection,type Draft} from "@/lib/weekly-report-draft";
-import {loadWeeklySource,makeWeeklyReport,brandName,brandLogo,platforms,weeklyTotals,weeklySeo,weeklySeoTargets,formatSeoDuration,weeklyCampaigns,allocationValues,emptyAllocation,type Brand,type WeeklySource,type WeeklyPayload,type WeeklyDepartment} from "@/lib/weekly-report";
+import {loadWeeklySource,makeWeeklyReport,brandName,brandLogo,platforms,weeklyTotals,weeklySeo,weeklySeoTargets,formatSeoDuration,weeklyCampaigns,allocationValues,emptyAllocation,carryoverFromArchives,weeklyUsageRows,type Brand,type WeeklySource,type WeeklyPayload,type WeeklyDepartment} from "@/lib/weekly-report";
 import {buildWeeklyWorkbook} from "@/lib/seo-monthly-export";
 import {reportGroups,reportWord,type ReportLanguage} from "@/lib/weekly-report-language";
 import {readableError} from "@/lib/workspace-quality";
+import {loadPages} from "@/lib/load-pages";
 import {showToast} from "@/lib/toasts";
 import {confirmInCurrentLanguage} from "./app-language-provider";
 function TargetBars({rows,lang}:{rows:(string|number)[][];lang:ReportLanguage}){
@@ -99,7 +100,7 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  }
  const lock=useRef(false);
  const [syncedAt,setSyncedAt]=useState<string>("");
- async function reload(){const [s,a]=await Promise.all([loadWeeklySource(),supabase.from("stc_weekly_report_snapshots").select("id,payload,created_at").order("created_at",{ascending:false}).limit(100)]);if(a.error)throw a.error;setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));setArchive(a.data as typeof archive);}
+ async function reload(){const [s,a]=await Promise.all([loadWeeklySource(),loadPages((a,b)=>supabase.from("stc_weekly_report_snapshots").select("id,payload,created_at").order("created_at",{ascending:false}).order("id").range(a,b))]);if(a.error)throw a.error;setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));setArchive(a.data as typeof archive);}
  useEffect(()=>{void reload().catch(e=>setErr(readableError(e)));},[]);
  async function run(fn:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setErr("");try{await fn();}catch(e){setErr(readableError(e));}finally{lock.current=false;setBusy(false);}}
  const period=(()=>{try{return reportPeriod(first,last);}catch{return null;}})();
@@ -107,23 +108,25 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  const seo=source&&period?weeklySeo(source,brand,period):[];
  const seoTargets=source&&period?weeklySeoTargets(source,brand,period):[];
  const campaigns=source&&period?weeklyCampaigns(source,brand,period):[];
- const valid=!!source&&!!period&&(data?.rows||[]).every(r=>allocationValues(r.total,allocations[r.key]).valid)&&[...Object.values(posts),whatsapp].every(v=>v===""||(Number.isSafeInteger(Number(v))&&Number(v)>=0));
- const active=valid&&source&&period?makeWeeklyReport(source,brand,period,posts,whatsapp,notes,department,allocations,selected):null;
- const combined=valid&&source&&period?makeWeeklyReport(source,brand,period,posts,whatsapp,notes,"all",allocations,selected):null;
+ const carry=period?carryoverFromArchives(archive,brand,period):{};
+ const usageRows=weeklyUsageRows(data?.rows||[],carry);
+ const valid=!!source&&!!period&&usageRows.every(r=>allocationValues(r.total,allocations[r.key]).valid)&&[...Object.values(posts),whatsapp].every(v=>v===""||(Number.isSafeInteger(Number(v))&&Number(v)>=0));
+ const active=valid&&source&&period?makeWeeklyReport(source,brand,period,posts,whatsapp,notes,department,allocations,selected,carry):null;
+ const combined=valid&&source&&period?makeWeeklyReport(source,brand,period,posts,whatsapp,notes,"all",allocations,selected,carry):null;
  const report=saved?.payload??active;
  const showContent=department==="all"||department==="content",showSeo=department==="all"||department==="seo",showMedia=department==="all"||department==="media";
  const changeAllocation=(key:string,field:keyof typeof emptyAllocation,value:string)=>setAllocations(old=>({...old,[key]:{...(old[key]||emptyAllocation),[field]:value}}));
  async function freshReport(){
   if(saved)return saved.payload;
-  const editor=latest.current,s=await loadWeeklySource();setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));
+  const editor=latest.current,[s,a]=await Promise.all([loadWeeklySource(),loadPages<{id:string;payload:WeeklyPayload;created_at:string}>((x,y)=>supabase.from("stc_weekly_report_snapshots").select("id,payload,created_at").order("created_at",{ascending:false}).order("id").range(x,y))]);if(a.error)throw a.error;setArchive(a.data);setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));
   if(editor!==latest.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
   const {brand,first,last,department}=editor.selection;const {posts,whatsapp,notes,allocations,selected}=editor.draft;
-  const p=reportPeriod(first,last);const totals=weeklyTotals(s,brand,p);
-  if(!totals.rows.every(r=>allocationValues(r.total,allocations[r.key]).valid))throw Error("الأرقام اتغيرت. راجعي توزيع المخرجات قبل التصدير.");
+  const p=reportPeriod(first,last);const totals=weeklyTotals(s,brand,p),carry=carryoverFromArchives(a.data,brand,p);
+  if(!weeklyUsageRows(totals.rows,carry).every(r=>allocationValues(r.total,allocations[r.key]).valid))throw Error("الأرقام اتغيرت. راجعي توزيع المخرجات قبل التصدير.");
   const omitted=weeklyCampaigns(s,brand,p).filter(c=>!selected.includes(c.brief.id)).length;
   if((department==="all"||department==="media")&&omitted&&!await confirmInCurrentLanguage("في حملات متاحة مش مختارة. تكملي التقرير من غيرها؟",{title:"راجعي الحملات",confirmText:"كملي التصدير",tone:"normal"}))throw Error("تم إلغاء التصدير لمراجعة الحملات.");
   if(editor!==latest.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
-  return makeWeeklyReport(s,brand,p,posts,whatsapp,notes,department,allocations,selected);
+  return makeWeeklyReport(s,brand,p,posts,whatsapp,notes,department,allocations,selected,carry);
  }
  function exportPdf(){if(lock.current)return;const win=window.open("","_blank");if(!win){setErr("اسمح بفتح النوافذ للتقرير ثم حاول تاني.");return;}win.opener=null;void run(async()=>{try{printReport(await freshReport(),lang,win);}catch(e){win.close();throw e;}});}
  function archiveReport(){void run(async()=>{const payload=await freshReport();const r=await supabase.from("stc_weekly_report_snapshots").insert({brand:payload.brand,period_start:payload.first,period_end:payload.last,payload,created_by:member.id});if(r.error)throw r.error;await reload();showToast("تم حفظ التقرير في الأرشيف.","success");});}
@@ -134,9 +137,9 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  {storageError&&<p role="alert" className="wr-warning">تعذر حفظ المسودة على الجهاز. متقفليش الصفحة قبل حفظ التقرير.</p>}
  {!source&&<p>جاري تحميل التقرير…</p>}{!period&&<p role="alert">اختار فترة صحيحة.</p>}
  {!saved&&source&&period&&<>
- {showContent&&<section className="wr-panel"><h2>إنجازات المحتوى والتصميم</h2><p>إجمالي المخرجات المعتمدة خلال الفترة. وزعي العدد حسب الاستخدام.</p>
+ {showContent&&<section className="wr-panel"><h2>إنجازات المحتوى والتصميم</h2><p>إجمالي المخرجات المعتمدة خلال الفترة. وزعي العدد حسب الاستخدام. الترحيل بييجي من آخر تقرير مؤرشف للأسبوع السابق المتصل (7 أيام)، ومش بيتحسب كإنجاز جديد.</p>
  {!!((data?.missing||0)+(data?.unknown||0))&&<p className="wr-warning">بعض التاسكات القديمة ناقصها الشركة أو النوع أو العدد؛ مش داخلة في الإجماليات. <b>{(data?.missing||0)+(data?.unknown||0)}</b></p>}
- {!data?.rows.length?<p>لا توجد أعمال معتمدة ومصنفة في الفترة.</p>:<div className="wr-table"><table className="wr-alloc"><thead><tr><th>نوع الشغل</th><th>إجمالي المنفذ</th><th>تم النشر أو الاستخدام</th><th>الأسبوع القادم</th><th>غير مستخدم</th><th>لم يحدد بعد</th></tr></thead><tbody>{data.rows.map(r=>{const v=allocations[r.key]||emptyAllocation,a=allocationValues(r.total,v);return <tr key={r.key}><td>{reportWord(r.label,"ar")}</td><td><b>{r.total}</b></td>{(["published","next","unused"] as const).map((key,i)=><td key={key}><input type="number" min={0} max={r.total} step={1} inputMode="numeric" aria-label={["تم النشر أو الاستخدام","الأسبوع القادم","غير مستخدم"][i]} placeholder="0" value={v[key]} onChange={e=>changeAllocation(r.key,key,e.target.value)}/></td>)}<td>{a.valid?a.remaining:<span className="wr-error">العدد أكبر من الإجمالي أو غير صحيح</span>}</td></tr>;})}</tbody></table></div>}
+ {!usageRows.length?<p>لا توجد أعمال معتمدة ومصنفة في الفترة.</p>:<div className="wr-table"><table className="wr-alloc"><thead><tr><th>نوع الشغل</th><th>المنفذ الجديد</th><th>مرحّل</th><th>المتاح</th><th>تم النشر أو الاستخدام</th><th>الأسبوع القادم</th><th>غير مستخدم</th><th>لم يحدد بعد</th></tr></thead><tbody>{usageRows.map(r=>{const v=allocations[r.key]||emptyAllocation,a=allocationValues(r.total,v);return <tr key={r.key}><td>{reportWord(r.label,"ar")}</td><td>{r.newTotal}</td><td>{r.carried}</td><td><b>{r.total}</b></td>{(["published","next","unused"] as const).map((key,i)=><td key={key}><input type="number" min={0} max={r.total} step={1} inputMode="numeric" aria-label={["تم النشر أو الاستخدام","الأسبوع القادم","غير مستخدم"][i]} placeholder="0" value={v[key]} onChange={e=>changeAllocation(r.key,key,e.target.value)}/></td>)}<td>{a.valid?a.remaining:<span className="wr-error">العدد أكبر من الإجمالي أو غير صحيح</span>}</td></tr>;})}</tbody></table></div>}
  <details className="wr-compact"><summary>أعداد المنشورات على المنصات (اختياري)</summary><div className="wr-fields">{platforms.map(p=><label key={p}>{p}<input type="number" min={0} step={1} placeholder="—" value={posts[p]||""} onChange={e=>setPosts(old=>({...old,[p]:e.target.value}))}/></label>)}</div></details></section>}
  {showSeo&&<section className="wr-panel"><h2>إنجازات SEO خلال الأسبوع</h2><p>الأعمال المسجلة في التقرير اليومي خلال الفترة المختارة.</p>{seo.length?<><div className="wr-table"><table><thead><tr><th>التاريخ</th><th>الأعمال المنفذة</th><th>ساعات العمل (ساعة:دقيقة)</th></tr></thead><tbody>{seo.map(r=><tr key={r.date}><td>{r.date}</td><td data-no-translate style={{whiteSpace:"pre-wrap"}}>{r.activities.join("\n")}</td><td><b>{formatSeoDuration(r.minutes)}</b></td></tr>)}</tbody></table></div><p><strong>إجمالي ساعات الفترة: </strong><b>{formatSeoDuration(seo.reduce((sum,r)=>sum+r.minutes,0))}</b></p></>:<p>لا توجد أعمال مسجلة في التقرير اليومي خلال الفترة.</p>}<h2>أداء التارجت الشهري خلال الفترة</h2><p>المنفذ خلال الفترة ÷ العدد المطلوب للشهر بالكامل. التارجت اليومي والمهام بدون عدد لا يدخلان في النسبة.</p>{seoTargets.length?<><TargetBars lang="ar" rows={seoTargets.map(r=>[r.month,r.title,r.required??"—",r.required===null?"—":r.done,r.percent??"—",r.status])}/><div className="wr-table"><table><thead><tr><th>شهر العمل</th><th>التارجت</th><th>المطلوب شهريًا</th><th>المنفذ خلال الفترة</th><th>نسبة التارجت الشهري (%)</th><th>الحالة</th></tr></thead><tbody>{seoTargets.map(r=><tr key={r.id}><td>{r.month}</td><td data-no-translate>{r.title}</td><td>{r.required??"—"}</td><td>{r.required===null?"—":r.done}</td><td>{r.percent===null?"—":r.percent+"%"}</td><td>{reportWord(r.status,"ar")}</td></tr>)}</tbody></table></div></>:<p>لا توجد تارجتات شهرية للفترة.</p>}</section>}
  {showMedia&&<section className="wr-panel"><h2>الحملات الإعلانية</h2><p>اختاري الحملات المطلوب إضافتها للتقرير.</p>{campaigns.some(c=>!selected.includes(c.brief.id))&&<p className="wr-warning">في حملات متاحة مش مختارة للتقرير.</p>}{campaigns.length?<><div className="stc-report-actions"><button className="easy-link-btn" onClick={()=>setSelected(campaigns.map(c=>c.brief.id))}>اختيار الكل</button><button className="easy-link-btn" onClick={()=>setSelected([])}>إلغاء الاختيار</button><span>{selected.filter(id=>campaigns.some(c=>c.brief.id===id)).length} / {campaigns.length}</span></div>{campaigns.map(({brief:b,result:r})=><label className="wr-campaign" key={b.id}><input type="checkbox" checked={selected.includes(b.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,b.id]:old.filter(id=>id!==b.id))}/><span><strong data-no-translate>{r?.campaign_goal||b.post_url}</strong><small data-no-translate>{r?.results||"—"}{r?.daily_budget!=null?" · "+r.daily_budget+" "+(r.currency||""):""}</small></span></label>)}</>:<p>لا توجد حملات مسجلة في الفترة.</p>}<label>رسائل واتساب (اختياري)<input type="number" min={0} step={1} value={whatsapp} onChange={e=>setWhatsapp(e.target.value)}/></label></section>}
