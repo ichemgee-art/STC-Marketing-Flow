@@ -9,6 +9,7 @@ import { showToast } from "@/lib/toasts";
 import { confirmInCurrentLanguage } from "./app-language-provider";
 import { getFlowLocation, setFlowLocation } from "@/lib/flow-location";
 import type { Member } from "@/lib/domain";
+import DepartmentNotices from "./department-notices";
 import MonthlyReports from "./monthly-reports";
 import SeoTargetBoard, { clearSeoTargetMemory } from "./seo-target-board";
 import { countCompletedMonthlyTargets } from "@/lib/seo-progress-correction";
@@ -389,7 +390,7 @@ export default function SeoWorkspace({slug,member,onBack}: {slug: string;member:
   return <div className="seo-shell" dir="rtl">
     <header className="seo-topbar">
       <div className="seo-brand"><BrandLockup size="compact"/><div><strong>{label} · SEO</strong><small>{chart} — {profile?.site_url||"SEO"}</small></div></div>
-      <button type="button" onClick={onBack} className="seo-back"><ArrowRight size={18}/>{manager?"رجوع للتيم":"خروج"}</button>
+      <DepartmentNotices memberId={member.id}/><button type="button" onClick={onBack} className="seo-back"><ArrowRight size={18}/>{manager?"رجوع للتيم":"خروج"}</button>
     </header>
     <main className="seo-main">
       <div className="seo-headline"><div><span className="seo-eyebrow">متابعة السيو · {chart}</span><h1>متابعة SEO</h1>

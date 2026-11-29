@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {ArrowRight,Download,RefreshCw} from "lucide-react";
 import type {Member} from "@/lib/domain";
+import DepartmentNotices from "./department-notices";
 import {supabase} from "@/lib/supabase";
 import {reportPeriod} from "@/lib/report-period";
 import {browserDraftStore,readSelection,readDraft,saveSelection,saveDraft,type Selection,type Draft} from "@/lib/weekly-report-draft";
@@ -40,6 +41,8 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  const [editor,setEditor]=useState(()=>{const store=browserDraftStore(),selection=readSelection(store,member.id);return {selection,draft:readDraft(store,member.id,selection)};});
  const latest=useRef(editor);
  const [storageError,setStorageError]=useState(false);
+ const [cloudVersion,setCloudVersion]=useState<number|null>(null),[cloudMessage,setCloudMessage]=useState("");
+ const cloudLock=useRef(false),cloudSeq=useRef(0);
  const {brand,first,last,department,lang}=editor.selection;
  const {posts,whatsapp,notes,allocations,selected}=editor.draft;
  const [source,setSource]=useState<WeeklySource|null>(null),[saved,setSaved]=useState<{id:string;payload:WeeklyPayload}|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[archive,setArchive]=useState<{id:string;payload:WeeklyPayload;created_at:string}[]>([]),[preview,setPreview]=useState(false);
@@ -66,6 +69,34 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  const setAllocations=(v:(old:Draft["allocations"])=>Draft["allocations"])=>updateDraft("allocations",v);
  const setSelected=(v:Draft["selected"]|((old:Draft["selected"])=>Draft["selected"]))=>updateDraft("selected",v);
 
+ const cloudScope=brand+":"+first+":"+last;
+ useEffect(()=>{setCloudVersion(null);setCloudMessage("");const seq=++cloudSeq.current;
+  if(!first||!last||first>last)return;
+  void supabase.from("stc_weekly_drafts").select("version").eq("owner_id",member.id).eq("brand",brand).eq("period_start",first).eq("period_end",last).maybeSingle().then(r=>{if(seq!==cloudSeq.current)return;if(r.error)setCloudMessage(r.error.message);else{setCloudVersion(r.data?.version??0);if(r.data)setCloudMessage("في مسودة محفوظة على السيرفر. تقدري تسترجعيها.");}});
+  return()=>{cloudSeq.current++;};
+ },[member.id,cloudScope,brand,first,last]);
+ async function cloudDraft(action:"save"|"load"){
+  if(cloudLock.current||cloudVersion===null)return;cloudLock.current=true;
+  const seq=cloudSeq.current,editor=latest.current;
+  try{
+   const q=()=>supabase.from("stc_weekly_drafts").select("payload,version").eq("owner_id",member.id).eq("brand",editor.selection.brand).eq("period_start",editor.selection.first).eq("period_end",editor.selection.last);
+   if(action==="load"){
+    const r=await q().maybeSingle();if(r.error)throw r.error;if(!r.data)throw Error("مفيش مسودة محفوظة على السيرفر.");
+    if(seq!==cloudSeq.current||editor!==latest.current)return;
+    if(!await confirmInCurrentLanguage("استرجاع مسودة السيرفر بدل المسودة الحالية؟",{title:"استرجاع المسودة",confirmText:"استرجاع",tone:"normal"}))return;
+    if(seq!==cloudSeq.current||editor!==latest.current)return;
+    const store=browserDraftStore();saveDraft(store,member.id,editor.selection,r.data.payload as Draft);
+    const next={...editor,draft:readDraft(store,member.id,editor.selection)};latest.current=next;setEditor(next);setCloudVersion(r.data.version);setCloudMessage("تم استرجاع المسودة.");
+   }else{
+    // Never overwrite a server draft without first explicitly loading its version.
+    if(cloudVersion>0&&!await confirmInCurrentLanguage("حفظ المسودة الحالية بدل النسخة المحفوظة على السيرفر؟",{title:"حفظ المسودة",confirmText:"حفظ",tone:"normal"}))return;
+    const values={owner_id:member.id,brand:editor.selection.brand,period_start:editor.selection.first,period_end:editor.selection.last,payload:editor.draft};
+    const r=cloudVersion===0?await supabase.from("stc_weekly_drafts").insert(values).select("version"):await supabase.from("stc_weekly_drafts").update({payload:editor.draft}).eq("owner_id",member.id).eq("brand",editor.selection.brand).eq("period_start",editor.selection.first).eq("period_end",editor.selection.last).eq("version",cloudVersion).select("version");
+    if(r.error)throw r.error;if(r.data?.length!==1)throw Error("المسودة اتغيرت على جهاز تاني. استرجعي أحدث نسخة قبل الحفظ.");
+    if(seq===cloudSeq.current){setCloudVersion(r.data[0].version);setCloudMessage("تم حفظ المسودة على السيرفر.");}
+   }
+  }catch(e){if(seq===cloudSeq.current)setCloudMessage(readableError(e));}finally{cloudLock.current=false;}
+ }
  const lock=useRef(false);
  const [syncedAt,setSyncedAt]=useState<string>("");
  async function reload(){const [s,a]=await Promise.all([loadWeeklySource(),supabase.from("stc_weekly_report_snapshots").select("id,payload,created_at").order("created_at",{ascending:false}).limit(100)]);if(a.error)throw a.error;setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));setArchive(a.data as typeof archive);}
@@ -97,8 +128,8 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  function exportPdf(){if(lock.current)return;const win=window.open("","_blank");if(!win){setErr("اسمح بفتح النوافذ للتقرير ثم حاول تاني.");return;}win.opener=null;void run(async()=>{try{printReport(await freshReport(),lang,win);}catch(e){win.close();throw e;}});}
  function archiveReport(){void run(async()=>{const payload=await freshReport();const r=await supabase.from("stc_weekly_report_snapshots").insert({brand:payload.brand,period_start:payload.first,period_end:payload.last,payload,created_by:member.id});if(r.error)throw r.error;await reload();showToast("تم حفظ التقرير في الأرشيف.","success");});}
  async function removeArchive(id:string){if(!(await confirmInCurrentLanguage("حذف التقرير المحفوظ من الأرشيف فقط؟ بيانات التاسكات الأصلية لن تتغير.")))return;void run(async()=>{const r=await supabase.from("stc_weekly_report_snapshots").delete().eq("id",id).select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("Report not found");if(saved?.id===id)setSaved(null);await reload();showToast("تم حذف التقرير.","success");});}
- return <div className="easy-shell" dir="rtl"><header className="easy-header"><div className="wr-brand"><img src={brandLogo(brand)} alt={brandName(brand)}/><strong>تقارير الماركتنج الرسمية</strong></div><button className="easy-btn easy-btn--light" onClick={onBack}><ArrowRight size={18}/> رجوع للتيم</button></header><main className="easy-content wr-page">
- <section className="wr-panel"><h1>التقرير الأسبوعي</h1><div className="wr-fields"><label>الشركة<select value={brand} onChange={e=>{setBrand(e.target.value as Brand);}}><option value="stc">STC</option><option value="ichem">iChem</option></select></label><label>من تاريخ<input type="date" value={first} onChange={e=>{setFirst(e.target.value);}}/></label><label>إلى تاريخ<input type="date" value={last} min={first} onChange={e=>{setLast(e.target.value);}}/></label></div><div className="wr-tabs">{([["content","المحتوى والتصميم"],["seo","SEO والمواقع"],["media","الإعلانات"],["all","كل الأقسام"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={department===key} onClick={()=>{setDepartment(key);setSaved(null);setPreview(false);}}>{label}</button>)}</div><div className="stc-report-actions"><button className="easy-link-btn" disabled={busy} onClick={()=>void run(reload)}><RefreshCw size={16}/> تحديث البيانات</button><span className="wr-meta">البيانات بتتسحب تلقائيًا من السيستم. {syncedAt&&<span>آخر تحديث: {syncedAt}</span>}</span>{!storageError&&<span className="wr-meta">المسودة بتتحفظ تلقائيًا على الجهاز.</span>}</div></section>
+ return <div className="easy-shell" dir="rtl"><header className="easy-header"><div className="wr-brand"><img src={brandLogo(brand)} alt={brandName(brand)}/><strong>تقارير الماركتنج الرسمية</strong></div><DepartmentNotices memberId={member.id}/><button className="easy-btn easy-btn--light" onClick={onBack}><ArrowRight size={18}/> رجوع للتيم</button></header><main className="easy-content wr-page">
+ <section className="wr-panel"><h1>التقرير الأسبوعي</h1><div className="wr-fields"><label>الشركة<select value={brand} onChange={e=>{setBrand(e.target.value as Brand);}}><option value="stc">STC</option><option value="ichem">iChem</option></select></label><label>من تاريخ<input type="date" value={first} onChange={e=>{setFirst(e.target.value);}}/></label><label>إلى تاريخ<input type="date" value={last} min={first} onChange={e=>{setLast(e.target.value);}}/></label></div><div className="wr-tabs">{([["content","المحتوى والتصميم"],["seo","SEO والمواقع"],["media","الإعلانات"],["all","كل الأقسام"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={department===key} onClick={()=>{setDepartment(key);setSaved(null);setPreview(false);}}>{label}</button>)}</div><div className="stc-report-actions"><button className="easy-link-btn" disabled={busy} onClick={()=>void run(reload)}><RefreshCw size={16}/> تحديث البيانات</button><span className="wr-meta">البيانات بتتسحب تلقائيًا من السيستم. {syncedAt&&<span>آخر تحديث: {syncedAt}</span>}</span>{!storageError&&<span className="wr-meta">المسودة بتتحفظ تلقائيًا على الجهاز.</span>}<button type="button" className="easy-link-btn" disabled={cloudVersion===null} onClick={()=>void cloudDraft("save")}>حفظ المسودة على السيرفر</button><button type="button" className="easy-link-btn" disabled={!cloudVersion} onClick={()=>void cloudDraft("load")}>استرجاع مسودة السيرفر</button>{cloudMessage&&<span className="wr-meta" role="status">{cloudMessage}</span>}</div></section>
  {err&&<p role="alert" className="easy-error">{err}</p>}
  {storageError&&<p role="alert" className="wr-warning">تعذر حفظ المسودة على الجهاز. متقفليش الصفحة قبل حفظ التقرير.</p>}
  {!source&&<p>جاري تحميل التقرير…</p>}{!period&&<p role="alert">اختار فترة صحيحة.</p>}

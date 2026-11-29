@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BrandLockup from "./brand-lockup";
+import DepartmentNotices from "./department-notices";
 import type { Session } from "@supabase/supabase-js";
 import { Bell, Check, CheckCheck, CheckCircle2, ChevronLeft, Clock3, FileUp, LogOut, MessageCircle, Pencil, Plus, Send, Trash2, X, CalendarDays, UserRound, AlertCircle, ListTodo, HardDrive, Sparkles, Filter, History, Megaphone } from "lucide-react";
 import { supabase, configured } from "@/lib/supabase";
@@ -69,7 +70,7 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
   function persistTexts(values:string[],version:number){try{sessionStorage.setItem(textKey,JSON.stringify({values,version}));}catch{}}
   function clearTextDraft(){try{sessionStorage.removeItem(textKey);}catch{}setTextDirty(false);}
   function editTexts(next:string[]){if(!textDirty)textVersion.current=task.version;persistTexts(next,textVersion.current);setTexts(next);setTextDirty(true);}
-  async function rebaseText(){if(!await confirmInCurrentLanguage("في نسخة أحدث من المحتوى. هل تريد الاحتفاظ بمسودتك وتعديلها على أحدث نسخة؟",{title:"تعارض في التعديل",confirmText:"احتفظ بمسودتي",tone:"normal"}))return;textVersion.current=task.version;persistTexts(texts,task.version);setErr("");}
+  async function rebaseText(){if(!await confirmInCurrentLanguage("في نسخة أحدث من المحتوى. هل تريد الاحتفاظ بمسودتك وتعديلها على أحدث نسخة؟",{title:"تعارض في التعديل",confirmText:"احتفظ بمسودتي",tone:"normal"}))return;textVersion.current=task.version;persistTexts(texts,task.version);setTexts([...texts]);setErr("");}
 
   const editVersion=useRef(task.version);
   const [taskEvents,setTaskEvents]=useState<{id:string;actor_id:string|null;action:string;created_at:string}[]>([]);
@@ -473,27 +474,9 @@ export default function SimpleWorkspace(){
     const scheduled=createRefreshScheduler(()=>void refresh(),200);
     const ch=supabase.channel("simple-"+userId)
       .on("postgres_changes",{event:"*",schema:"public",table:"stc_tasks"},scheduled.request)
-      .on("postgres_changes",{event:"*",schema:"public",table:"stc_seo_metrics"},payload=>{
-        scheduled.request();
-        if(payload.eventType!=="UPDATE")return;
-        const n=payload.new;
-        if(soundRole.current==="manager"&&n.status==="pending_review"&&n.updated_by!==userId)notifySound(userId,"review","seo:"+n.id+":"+n.updated_at,n.updated_at);
-        if(soundRole.current==="member"&&n.status==="approved"&&n.reviewed_by!==userId)notifySound(userId,"approved","seo:"+n.id+":"+n.updated_at,n.updated_at);
-      })
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_seo_targets"},payload=>{
-        if(soundRole.current==="member"&&payload.new.created_by!==userId)notifySound(userId,"assigned","target:"+payload.new.id,payload.new.created_at);
-      })
-      .on("postgres_changes",{event:"*",schema:"public",table:"stc_media_briefs"},payload=>{
-        scheduled.request();
-        if(payload.eventType==="INSERT"&&soundRole.current==="member"&&payload.new.created_by!==userId)notifySound(userId,"assigned","brief:"+payload.new.id,payload.new.created_at);
-      })
-      .on("postgres_changes",{event:"*",schema:"public",table:"stc_media_submissions"},payload=>{
-        scheduled.request();
-        if(payload.eventType==="DELETE")return;
-        const n=payload.new;
-        if(soundRole.current==="manager"&&n.status==="pending_review"&&n.submitted_by!==userId)notifySound(userId,"review","media:"+n.id+":"+n.updated_at,n.updated_at);
-        if(soundRole.current==="member"&&n.status==="approved"&&n.submitted_by===userId)notifySound(userId,"approved","media:"+n.id+":"+n.updated_at,n.updated_at);
-      })
+      .on("postgres_changes",{event:"*",schema:"public",table:"stc_seo_metrics"},scheduled.request)
+      .on("postgres_changes",{event:"*",schema:"public",table:"stc_media_briefs"},scheduled.request)
+      .on("postgres_changes",{event:"*",schema:"public",table:"stc_media_submissions"},scheduled.request)
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"stc_notifications"},scheduled.request)
       .on("postgres_changes",{event:"DELETE",schema:"public",table:"stc_notifications"},scheduled.request)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_notifications"},payload=>{
@@ -689,7 +672,7 @@ export default function SimpleWorkspace(){
   />;
   return <div className="easy-shell" dir="rtl">
     <header className="easy-header"><div className="easy-brand"><BrandLockup/><div><strong>Marketing Flow</strong><small>{manager?"متابعة شغل التيم":sharedTeam?"مساحة الفريق المشتركة":"تاسكاتي"}</small></div></div>
-      <div className="easy-header-buttons"><span className={online?"easy-online":"easy-offline"}>{online?"متصل":"بيوصل…"}</span>
+      <div className="easy-header-buttons">{manager&&<DepartmentNotices memberId={member.id} onOpen={n=>{if(n.department==="media")enterMedia();else{const p=seoPeople.find(p=>p.id===n.profile_id);if(p)enterSeo(p.slug,n.kind==="waiting_review"?"metrics":undefined,n.month_key||undefined);}}}/>}<span className={online?"easy-online":"easy-offline"}>{online?"متصل":"بيوصل…"}</span>
         {canOpenStorage&&<button type="button" className="easy-storage-entry" onClick={enterStorage}
           title="متابعة استهلاك Supabase Storage"><HardDrive size={18}/><span>التخزين والملفات</span></button>}
         <button ref={bellRef} className="easy-icon easy-bell" aria-expanded={showNotices} aria-controls="stc-notices-panel" onClick={()=>setShowNotices(v=>!v)} aria-label="الإشعارات" title="الإشعارات"><Bell size={21}/>{unread>0&&<i>{unread}</i>}</button>

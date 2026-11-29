@@ -1415,6 +1415,17 @@ const EN_ENTRIES: [string,string][] = [
   ["راجعي الحملات","Review campaigns"],
   ["كملي التصدير","Continue export"],
   ["تم إلغاء التصدير لمراجعة الحملات.","Export cancelled to review campaigns."],
+  ["تنبيهات الأقسام","Department alerts"],
+  ["تنبيهات SEO والإعلانات","SEO & advertising alerts"],
+  ["تكليف جديد","New assignment"],
+  ["تم تعديل التكليف","Assignment updated"],
+  ["في مسودة محفوظة على السيرفر. تقدري تسترجعيها.","A cloud draft is available."],
+  ["حفظ المسودة على السيرفر","Save cloud draft"],
+  ["استرجاع مسودة السيرفر","Restore cloud draft"],
+  ["تم حفظ المسودة على السيرفر.","Cloud draft saved."],
+  ["تم استرجاع المسودة.","Draft restored."],
+  ["استرجاع مسودة السيرفر بدل المسودة الحالية؟","Replace your current draft with the cloud draft?"],
+  ["حفظ المسودة الحالية بدل النسخة المحفوظة على السيرفر؟","Replace the cloud draft with your current draft?"],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

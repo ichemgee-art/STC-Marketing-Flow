@@ -8,6 +8,7 @@ import {
   Pencil,Plus,RefreshCw,Send,Trash2,MoreHorizontal,X,
 } from "lucide-react";
 import type {Member} from "@/lib/domain";
+import DepartmentNotices from "./department-notices";
 import {supabase} from "@/lib/supabase";
 import {showToast} from "@/lib/toasts";
 import {readableError,createRefreshScheduler} from "@/lib/workspace-quality";
@@ -474,7 +475,7 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
    <div className="mb2-header-brand"><BrandLockup size="compact"/>
     <div className="mb2-topbar-title"><b>Media Buying</b><small>STC Marketing Flow</small></div>
    </div>
-   <div className="mb2-header-actions">
+   <div className="mb2-header-actions"><DepartmentNotices memberId={member.id}/>
     <button type="button" className="mb2-icon-button" title="تحديث" aria-label="تحديث" aria-busy={refreshing} disabled={refreshing||loading} onClick={()=>void refreshNow()}>
      <RefreshCw size={18} className={refreshing?"mb2-refreshing":undefined}/></button>
     <button type="button" className="mb2-secondary mb2-back" aria-label={manager?"رجوع للتيم":"تسجيل خروج"} title={manager?"رجوع للتيم":"تسجيل خروج"} onClick={onBack}>
