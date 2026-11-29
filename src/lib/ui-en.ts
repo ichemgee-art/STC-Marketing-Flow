@@ -1355,6 +1355,17 @@ const EN_ENTRIES: [string,string][] = [
   ["كمّل كل خانات الكتابة قبل التسليم، أو امسح الخانات الفاضية.","Complete every text box or remove empty boxes before submitting."],
   ["المحتوى اتعدّل من جهاز تاني. اقفل الكارد وافتحه تاني.","Content changed on another device. Reopen the task."],
   ["تم النسخ","Copied"],
+  ["نسخ إلى","Copy to"],
+  ["ضيفي نفس التارجت عند","Also add the same target for"],
+  ["كمان","too"],
+  ["نسخ التارجت لنفس الشهر عند الموظف التاني بدون نقل الإنجازات؟","Copy the target to the other employee in the same month without copying progress?"],
+  ["تم نسخ التارجت بدون نقل الإنجازات.","Target copied without progress."],
+  ["تم إضافة التارجت للموظفين الاتنين.","Target added for both employees."],
+  ["تم إضافة التارجت هنا، وهو موجود بالفعل عند الموظف التاني.","Target added here; it already exists for the other employee."],
+  ["التارجت موجود بالفعل عند الموظف التاني في نفس الشهر.","The target already exists for the other employee in this month."],
+  ["افتحي نفس الشهر عند الموظف التاني الأول، وبعدها انسخي التارجت.","Open the same month for the other employee first, then copy the target."],
+  ["نسخ التارجت متاح للإدارة فقط.","Only management can copy targets."],
+  ["اتسجّل الإنجاز ✅ وهتلاقيه في متابعة التارجت.","Achievement recorded in target tracking."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

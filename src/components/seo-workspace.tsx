@@ -484,7 +484,7 @@ export default function SeoWorkspace({slug,member,onBack}: {slug: string;member:
              photos={screenshots.map(asset=>({id:asset.id,url:signed[asset.id],filename:asset.filename}))}
              expectedPhotos={period.image_count} onGallery={()=>chooseSection("evidence")}
              onOpenPhoto={id=>{const idx=screenshots.findIndex(asset=>asset.id===id);if(idx>=0)setZoom(idx);}}/>
-          :<SeoTargetBoard key={profile.id+"-"+period.month_key} profileId={profile.id}
+          :<SeoTargetBoard key={profile.id+"-"+period.month_key} profileId={profile.id} profileSlug={slug}
              monthKey={period.month_key} manager={manager} memberId={member.id}
              onError={setError} onNotice={setToast}/>)}
       {section==="metrics"&&period&&profile&&period.period_kind==="month"&&

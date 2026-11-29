@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, CheckCircle2, ClipboardCheck, Pencil, Plus, Target, X, Filter } from "lucide-react";
+import { CalendarDays, CheckCircle2, ClipboardCheck, Pencil, Plus, Target, X, Filter, Copy } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import SeoProgressEdit from "./seo-progress-edit";
+import {otherSeoSlug,sameTarget,targetCopyInsert,type TargetDefinition} from "@/lib/seo-target-copy";
+import {confirmInCurrentLanguage} from "./app-language-provider";
 import {companyMonthRange,inCompanyMonth,companyDefaultDay} from "@/lib/report-period";
 import {progressCount,targetQuantity,isTargetComplete,countCompletedMonthlyTargets} from "@/lib/seo-progress-correction";
 
@@ -22,9 +24,9 @@ function sumFor(t:SeoTarget,logs:SeoProgress[],day:string) {
 }
 function countAll(id:string, logs:SeoProgress[],monthKey:string) {return logs.filter(x=>x.target_id===id&&inCompanyMonth(x.work_date,monthKey)).reduce((sum,x)=>sum+x.done_count,0);}
 export default function SeoTargetBoard({
- profileId,monthKey,manager,memberId,onNotice,onError
+ profileId,profileSlug,monthKey,manager,memberId,onNotice,onError
 }:{
- profileId:string;monthKey:string;manager:boolean;memberId:string;
+ profileId:string;profileSlug:string;monthKey:string;manager:boolean;memberId:string;
  onNotice:(text:string)=>void;onError:(text:string)=>void;
 }) {
  const cacheKey=memberId+":"+profileId+":"+monthKey;
@@ -49,6 +51,9 @@ export default function SeoTargetBoard({
  const bounds=companyMonthRange(monthKey);
  const [day,setDay]=useState(()=>companyDefaultDay(monthKey,cairoToday()));
  const [busy,setBusy]=useState(false);
+ const targetLock=useRef(false);
+ const otherSlug=otherSeoSlug(profileSlug);
+ const otherName=otherSlug==="sandra"?"ساندرا":"محمد عمر";
  const [loaded,setLoaded]=useState(!!warm);
  const fetchSeq=useRef(0);
  useEffect(()=>()=>{fetchSeq.current++;},[]);
@@ -90,23 +95,64 @@ export default function SeoTargetBoard({
    return()=>{clearInterval(poll);void supabase.removeChannel(channel);};
  },[profileId,monthKey,load]);
  const monthCompleted=useMemo(()=>countCompletedMonthlyTargets(targets,progress,monthKey),[targets,progress,monthKey]);
+ async function getCopyDestination(values:TargetDefinition){
+   if(!manager||!otherSlug)throw Error("نسخ التارجت متاح للإدارة فقط.");
+   const profile=await supabase.from("stc_seo_profiles").select("id").eq("slug",otherSlug).single();
+   if(profile.error)throw profile.error;
+   const id=profile.data.id as string;
+   const month=await supabase.from("stc_seo_periods").select("id").eq("profile_id",id).eq("month_key",monthKey).eq("period_kind","month").limit(1);
+   if(month.error)throw month.error;
+   if(!month.data?.length)throw Error("افتحي نفس الشهر عند الموظف التاني الأول، وبعدها انسخي التارجت.");
+   let duplicate=false;
+   for(let offset=0;;offset+=500){
+     const r=await supabase.from("stc_seo_targets").select("title,details,target_count,cadence,target_unit").eq("profile_id",id).eq("month_key",monthKey).order("id").range(offset,offset+499);
+     if(r.error)throw r.error;
+     if((r.data||[]).some(t=>sameTarget(t,values))){duplicate=true;break;}
+     if((r.data||[]).length<500)break;
+   }
+   return {id,duplicate};
+ }
+ function targetError(e:unknown){return typeof e==="object"&&e!==null&&"message" in e?String(e.message):"مقدرناش نحفظ التارجت.";}
+ async function copyTarget(target:SeoTarget){
+   if(!manager||!otherSlug||targetLock.current)return;
+   targetLock.current=true;setBusy(true);
+   try{
+     if(!await confirmInCurrentLanguage("نسخ التارجت لنفس الشهر عند الموظف التاني بدون نقل الإنجازات؟"))return;
+     const dest=await getCopyDestination(target);
+     if(dest.duplicate){onNotice("التارجت موجود بالفعل عند الموظف التاني في نفس الشهر.");return;}
+     const r=await supabase.from("stc_seo_targets").insert(targetCopyInsert(target,dest.id,monthKey,memberId));
+     if(r.error)throw r.error;
+     clearSeoTargetMemory();await load();
+     onNotice("تم نسخ التارجت بدون نقل الإنجازات.");
+   }catch(e){onError(targetError(e));}finally{targetLock.current=false;setBusy(false);}
+ }
  async function saveTarget(form:HTMLFormElement){
+   if(!manager||targetLock.current)return;
    const f=new FormData(form);
    const title=String(f.get("title")||"").trim();
    const targetCount=targetQuantity(String(f.get("count")||""));
    if(title.length<2||targetCount===undefined){onError("اكتبي اسم التارجت والعدد لو مطلوب بشكل صحيح.");return;}
-   setBusy(true);
+   targetLock.current=true;setBusy(true);
    try{
      const values={title,details:String(f.get("details")||"").trim(),
        target_count:targetCount,
        cadence:String(f.get("cadence")||"monthly")};
-     const r=editing
-       ? await supabase.from("stc_seo_targets").update(values).eq("id",editing.id).eq("profile_id",profileId)
-       : await supabase.from("stc_seo_targets").insert({...values,profile_id:profileId,month_key:monthKey,created_by:memberId});
-     if(r.error)throw r.error;
-     setEditing(null);setCreate(false);await load();onNotice("تمام، التارجت اتسجل وظهر لصاحب الشغل.");
-   }catch(e){onError(e instanceof Error?e.message:"مقدرناش نحفظ التارجت.");}
-   finally{setBusy(false);}
+     let message="تمام، التارجت اتسجل وظهر لصاحب الشغل.";
+     if(editing){
+       const r=await supabase.from("stc_seo_targets").update(values).eq("id",editing.id).eq("profile_id",profileId);
+       if(r.error)throw r.error;
+     }else{
+       const rows=[targetCopyInsert(values,profileId,monthKey,memberId)];
+       if(f.get("alsoCopy")==="on"){
+         const dest=await getCopyDestination(values);
+         if(!dest.duplicate){rows.push(targetCopyInsert(values,dest.id,monthKey,memberId));message="تم إضافة التارجت للموظفين الاتنين.";}
+         else message="تم إضافة التارجت هنا، وهو موجود بالفعل عند الموظف التاني.";
+       }
+       const r=await supabase.from("stc_seo_targets").insert(rows);if(r.error)throw r.error;
+     }
+     clearSeoTargetMemory();setEditing(null);setCreate(false);await load();onNotice(message);
+   }catch(e){onError(targetError(e));}
+   finally{targetLock.current=false;setBusy(false);}
  }
  async function saveProgress(target:SeoTarget) {
    // The manager sets targets and reviews employee progress; only the
@@ -129,7 +175,7 @@ export default function SeoTargetBoard({
      if(r.error)throw r.error;
      try{sessionStorage.removeItem(noteKey);}catch{}
      setNote("");setAmount("1");setActive(null);await load();
-     onNotice("اتسجّل الإنجاز ✅ وهتلاقيه في التقرير اليومي.");
+     onNotice("اتسجّل الإنجاز ✅ وهتلاقيه في متابعة التارجت.");
    }catch(e){onError(e instanceof Error?e.message:"مقدرناش نسجّل الإنجاز.");}
    finally{setBusy(false);}
  }
@@ -152,6 +198,7 @@ export default function SeoTargetBoard({
       <label>العدد المطلوب (اختياري)<input name="count" type="number" min="0" step="1" max="1000000" defaultValue={editing?.target_count??""} placeholder="اتركيه فاضي أو صفر لو بدون عدد"/></label>
       <label>كل إمتى؟<select name="cadence" defaultValue={editing?.cadence||"monthly"}><option value="monthly">في الشهر</option><option value="daily">كل يوم</option></select></label>
     </div>
+    {!editing&&otherSlug&&<label style={{display:"flex",alignItems:"center",gap:8,flexDirection:"row"}}><input type="checkbox" name="alsoCopy" disabled={busy} style={{width:18,height:18,flexShrink:0}}/> <span>ضيفي نفس التارجت عند <span data-no-translate>{otherName}</span> كمان</span></label>}
     <button type="submit" className="seo-target-save" disabled={busy}>{busy?"بنحفظ…":"احفظي التارجت"}</button>
   </form>}
   {!loaded&&<p className="seo-empty-inline">بنحمّل التارجت…</p>}
@@ -190,7 +237,7 @@ export default function SeoTargetBoard({
        {numeric&&<><div className="seo-live-figures"><strong>{done} <span>/ {target.target_count}</span></strong><small>{target.cadence==="daily"?"في اليوم":"في الشهر"}</small></div>
        <div className="seo-live-track"><div style={{width:pct+"%"}}/></div></>}
        <div className="seo-live-card-foot"><span>{numeric?<>{pct}% من المطلوب {target.cadence==="daily"?"النهارده":""}</>:completed?"تم التنفيذ":"مهمة بدون عدد"}</span>
-         {manager&&<button type="button" className="seo-live-edit" onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>}</div>
+         {manager&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>{otherSlug&&<button type="button" className="seo-live-edit" disabled={busy} onClick={()=>void copyTarget(target)}><Copy size={14}/> نسخ إلى <span data-no-translate>{otherName}</span></button>}</div>}</div>
        {numeric&&target.cadence==="daily"&&<p className="seo-target-month-count">إجمالي اللي اتسجّل في الشهر: {all}</p>}
        {!manager&&!completed&&<button type="button" className="seo-live-done-btn" disabled={busy} onClick={()=>{setActive(active===target.id?null:target.id);setNote("");setAmount("1");}}>
          <ClipboardCheck size={17}/> {active===target.id?"اقفل تسجيل الإنجاز":"سجّل Done / إنجاز"}
