@@ -6,7 +6,7 @@ type Comment=Activity&{body:string};
 type File=Activity&{filename:string};
 export const CONTENT_HEADERS=["التاسك","التفاصيل","تاريخ التكليف","موعد التسليم","الحالة"];
 const status:Record<string,string>={todo:"لم يبدأ",in_progress:"جاري التنفيذ",tomorrow:"مؤجل للغد",waiting_review:"بانتظار المراجعة",changes_requested:"مطلوب تعديل",approved:"تم الاعتماد"};
-const category:Record<string,string>={design:"تصميم",video:"فيديو",ai_video:"فيديو AI",ai_image:"صور AI",caption:"كابشن",content:"كونتنت",datasheet:"نشرة فنية",photo:"تصوير",other:"أخرى"};
+const category:Record<string,string>={design:"تصميم",video:"فيديو",ai_video:"فيديو AI",ai_image:"صور AI",caption:"كابشن",content:"كونتنت",datasheet:"نشرة فنية",photo:"تصوير",software_development:"تطوير وتعديل الأنظمة",other:"أخرى"};
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 const date=(v:string)=>cairoDate(v).split("-").reverse().join("/");
 const statusLabel=(v:string)=>status[v]||"غير محددة";

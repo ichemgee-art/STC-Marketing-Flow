@@ -15,3 +15,5 @@ test("historical report does not use status or text from after selected period",
  assert.equal(rows[0][4],"بانتظار المراجعة");assert.equal(rows[0][1],"updates");
  assert.deepEqual(contentReportRows([{...task,created_at:"2026-12-27T12:00:00Z",updated_at:"2026-12-27T12:00:00Z"}],[],[],[],period),[]);
 });
+
+test("software development is classified in official content reports",()=>{const rows=contentReportRows([{...task,report_category:"software_development"}],[],[],[],period);assert.ok(rows[0][1].includes("نوع الشغل: تطوير وتعديل الأنظمة"));});
