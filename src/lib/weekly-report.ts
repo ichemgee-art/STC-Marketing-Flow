@@ -31,7 +31,7 @@ export type Carryover=Record<string,number>;
 export function carryoverFromArchives(archives:readonly {payload:WeeklyPayload;created_at:string}[],brand:Brand,period:ReportPeriod):Carryover{
  const d=(s:string)=>Date.parse(s+"T00:00:00Z");
  if(d(period.last)-d(period.first)!==6*86400000)return {};
- const previous=archives.filter(a=>a.payload.brand===brand&&d(a.payload.last)===d(period.first)-86400000&&d(a.payload.last)-d(a.payload.first)===6*86400000&&a.payload.sections.some(s=>s.title.includes("Deliverables Utilization"))).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+ const previous=archives.filter(a=>a.payload.brand===brand&&d(a.payload.last)===d(period.first)-86400000&&d(a.payload.last)-d(a.payload.first)===6*86400000&&Array.isArray(a.payload.sections)&&a.payload.sections.some(s=>s.title.includes("Deliverables Utilization"))).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
  const section=previous?.payload.sections.find(s=>s.title.includes("Deliverables Utilization"));if(!section)return {};
  const next=section.headers.indexOf("Next week");if(next<0)return {};
  const out:Carryover={};for(const row of section.rows){const key=Object.keys(cats).find(k=>cats[k]===row[0]),quantity=Number(row[next]);if(key&&Number.isSafeInteger(quantity)&&quantity>0)out[key]=quantity;}

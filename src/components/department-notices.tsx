@@ -3,7 +3,7 @@ import {useEffect,useState,useCallback,useRef} from "react";
 import {Bell,CheckCheck,X} from "lucide-react";
 import {supabase} from "@/lib/supabase";
 import {loadPages} from "@/lib/load-pages";
-import {notifySound,unlockSound} from "@/lib/notification-sound";
+import {notifySound,unlockSound,setNoticeCount} from "@/lib/notification-sound";
 import {createRefreshScheduler,readableError} from "@/lib/workspace-quality";
 type DeptNotice={id:string;department:"seo"|"media";kind:string;title:string;profile_id:string;month_key:string|null;created_at:string;read_at:string|null;actor_id:string|null};
 const labels:Record<string,string>={assigned:"تكليف جديد",updated:"تم تعديل التكليف",waiting_review:"مستني مراجعتك",approved:"تم الاعتماد",changes_requested:"مطلوب تعديل"};
@@ -24,6 +24,7 @@ export default function DepartmentNotices({memberId,onOpen}:{memberId:string;onO
   return()=>{serial.current++;scheduled.cancel();clearInterval(timer);window.removeEventListener("focus",wake);window.removeEventListener("online",wake);void supabase.removeChannel(channel);};
  },[memberId,refresh]);
  const unread=rows.filter(x=>!x.read_at).length;
+ useEffect(()=>{setNoticeCount("departments",unread);return()=>setNoticeCount("departments",0);},[unread]);
  async function mark(row?:DeptNotice){
   try{let q=supabase.from("stc_department_notices").update({read_at:new Date().toISOString()}).is("read_at",null);if(row)q=q.eq("id",row.id);const r=await q;if(r.error)throw r.error;await refresh();if(row&&onOpen){setOpen(false);onOpen(row);}}catch(e){setError(readableError(e));}
  }

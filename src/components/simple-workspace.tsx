@@ -12,7 +12,7 @@ import TaskUsage from "./task-usage";
 import {isTextTask,submissionTexts,TextDeliverables} from "./text-deliverables";
 import {ReportTaskFields,reportTaskValues} from "./report-task-fields";
 import {seoMetricLabel} from "@/lib/seo-metric-labels";
-import { notifySound, unlockSound, type SoundKind } from "@/lib/notification-sound";
+import { notifySound, unlockSound, setNoticeCount, type SoundKind } from "@/lib/notification-sound";
 import { readableError, createRefreshScheduler } from "@/lib/workspace-quality";
 import {loadPages} from "@/lib/load-pages";
 import { confirmInCurrentLanguage } from "./app-language-provider";
@@ -21,6 +21,7 @@ import type { Task, Member, Notice, Attachment, Comment } from "@/lib/domain";
 import SeoWorkspace, { clearSeoDataCache } from "./seo-workspace";
 import MediaBuyerWorkspace, { clearMediaBuyerCache } from "./media-buyer-workspace";
 import StorageDashboard, { clearStorageManagerCache } from "./storage-dashboard";
+import TeamFiles from "./team-files";
 
 const cache = new Map<string, { tasks: Task[]; team: Member[]; notices: Notice[]; updatedAt: number }>();
 const TASK_CACHE_TTL_MS = 90_000;
@@ -330,7 +331,7 @@ function CreateDialog({people,initial,memberId,close,refresh,notify}:{people:Mem
         </div>
         <p className="flow-draft-hint"><CheckCircle2 size={15}/> مسودتك بتتحفظ تلقائيًا على الجهاز ده لحد ما تبعتي التاسك.</p>
         <button className="easy-btn easy-btn--navy" type="submit" disabled={busy}><Send size={17}/>{busy?"بنبعت…":"ابعتِ التاسك"}</button>
-      </form>{err&&<p className="easy-error" role="alert">{err}</p>}
+      </form><p><a href="/?remember=1">دخول محفوظ على جهاز موثوق</a> · <a href="/?isolated=1" target="_blank" rel="noopener noreferrer">تاب مستقل</a></p>{err&&<p className="easy-error" role="alert">{err}</p>}
     </section>
   </div>;
 }
@@ -482,7 +483,7 @@ export default function SimpleWorkspace(){
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_notifications"},payload=>{
         const n=payload.new as Notice;
         if(n.kind==="deleted"){scheduled.request();return;}
-        const sound:SoundKind|undefined=n.kind==="assigned"||n.kind==="reassigned"?"assigned":n.kind==="waiting_review"?"review":n.kind==="approved"?"approved":undefined;
+        const sound:SoundKind|undefined=n.kind==="assigned"||n.kind==="reassigned"||n.kind==="changes_requested"?"assigned":n.kind==="waiting_review"?"review":n.kind==="approved"?"approved":undefined;
         if(sound)notifySound(userId,sound,n.id,n.created_at);
         const message=n.kind==="waiting_review"?"سلّم التاسك ومستني مراجعتك"
           :n.kind==="approved"?"تم الاعتماد"
@@ -527,7 +528,7 @@ export default function SimpleWorkspace(){
   },[userId,refresh,announce]);
   const manager=member?.role==="manager";
   const sharedTeam=member?.shared_team===true;
-  const canOpenStorage=!!manager||storageAccess;
+  const canOpenStorage=!!manager||storageAccess||sharedTeam;
   const people=useMemo(()=>team.filter(p=>p.role==="member"&&p.active&&!p.shared_team
     && !seoPeople.some(sp=>sp.member_id===p.id) && !mediaPeople.some(mp=>mp.member_id===p.id)
   ),[team,seoPeople,mediaPeople]);
@@ -550,7 +551,7 @@ export default function SimpleWorkspace(){
   if(!manager)visible.sort((a,b)=>priorityOf(a)-priorityOf(b)||
     (a.due_date||"9999").localeCompare(b.due_date||"9999"));
   const unread=notices.filter(n=>!n.read_at).length;
-  useEffect(()=>{const old=document.title;document.title=(unread?"("+unread+") ":"")+"STC Marketing Flow";return()=>{document.title=old;};},[unread]);
+  useEffect(()=>{setNoticeCount("tasks",unread);return()=>setNoticeCount("tasks",0);},[unread]);
   const reviewCount=reviewTasks.length+seoReviews.length+mediaPending;
   useEffect(()=>{setTaskLimit(24);},[userId,tab,flowFilter,reviewOnly]);
   const seoReviewCount=Object.values(seoPending).reduce((sum,n)=>sum+n,0);
@@ -663,6 +664,7 @@ export default function SimpleWorkspace(){
   </main>;
   if(!member||member.id!==session.user.id)return <div className="easy-loading">{err?<><p role="alert">{err}</p><button className="easy-btn easy-btn--light" onClick={()=>void refresh()}>حاول تاني</button><button className="easy-btn easy-btn--light" onClick={()=>void logout()}>خروج</button></>:"بنحمّل مساحة شغلك…"}</div>;
   if(manager&&weeklyView)return <WeeklyReports key={member.id} member={member} onBack={returnToTasks}/>;
+  if(member&&sharedTeam&&storageView)return <TeamFiles key={member.id} onBack={returnToTasks}/>;
   if(member&&canOpenStorage&&storageView)return <StorageDashboard userId={member.id}
     readOnly={!manager} onBack={returnToTasks}/>;
   if(member&&((manager&&mediaView)||assignedMedia))return <MediaBuyerWorkspace
@@ -676,7 +678,7 @@ export default function SimpleWorkspace(){
     <header className="easy-header"><div className="easy-brand"><BrandLockup/><div><strong>Marketing Flow</strong><small>{manager?"متابعة شغل التيم":sharedTeam?"مساحة الفريق المشتركة":"تاسكاتي"}</small></div></div>
       <div className="easy-header-buttons">{manager&&<DepartmentNotices memberId={member.id} onOpen={n=>{if(n.department==="media")enterMedia();else{const p=seoPeople.find(p=>p.id===n.profile_id);if(p)enterSeo(p.slug,n.kind==="waiting_review"?"metrics":undefined,n.month_key||undefined);}}}/>}<span className={online?"easy-online":"easy-offline"}>{online?"متصل":"بيوصل…"}</span>
         {canOpenStorage&&<button type="button" className="easy-storage-entry" onClick={enterStorage}
-          title="متابعة استهلاك Supabase Storage"><HardDrive size={18}/><span>التخزين والملفات</span></button>}
+          title={sharedTeam?"ملفات تاسكات التيم فقط":"متابعة استهلاك Supabase Storage"}><HardDrive size={18}/><span>التخزين والملفات</span></button>}
         <button ref={bellRef} className="easy-icon easy-bell" aria-expanded={showNotices} aria-controls="stc-notices-panel" onClick={()=>setShowNotices(v=>!v)} aria-label="الإشعارات" title="الإشعارات"><Bell size={21}/>{unread>0&&<i>{unread}</i>}</button>
         <button className="easy-icon easy-logout" onClick={()=>void logout()} title="خروج"><LogOut size={19}/><span>خروج</span></button>
       </div>
