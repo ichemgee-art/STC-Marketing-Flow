@@ -72,19 +72,37 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState("");
   const [oldNotes,setOldNotes]=useState<Comment[]>([]);
+  const [noteEdit,setNoteEdit]=useState<{id:string;body:string;version:number}|null>(null);
+  const noteLock=useRef(false);
+  const extraSerial=useRef(0);
+  const canEditNotes=member.shared_team===true&&!manager&&task.status!=="approved"&&!task.deleted_at;
+  const canEditComment=(n:Comment)=>canEditNotes&&(n.author_id===member.id||team.some(p=>p.id===n.author_id&&p.role==="member"&&!p.shared_team));
   const [files,setFiles]=useState<Attachment[]>([]);
   const getExtra=useCallback(async()=>{
+    const seq=++extraSerial.current;
     const [n,f,events]=await Promise.all([
       supabase.from("stc_comments").select("*").eq("task_id",task.id).order("created_at",{ascending:false}).limit(15),
       supabase.from("stc_attachments").select("*").eq("task_id",task.id).order("created_at",{ascending:false}).limit(15),
       supabase.from("stc_events").select("id,actor_id,action,created_at")
         .eq("task_id",task.id).order("created_at",{ascending:false}).limit(12),
     ]);
+    if(seq!==extraSerial.current)return;
     if(!n.error)setOldNotes(n.data||[]);
     if(!f.error)setFiles(f.data||[]);
     if(!events.error)setTaskEvents(events.data||[]);
   },[task.id]);
-  useEffect(()=>{void getExtra();},[getExtra]);
+  useEffect(()=>{
+    const scheduled=createRefreshScheduler(()=>void getExtra(),150);
+    const channel=supabase.channel("task-notes-"+member.id+"-"+task.id)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_comments",filter:"task_id=eq."+task.id},scheduled.request)
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"stc_comments",filter:"task_id=eq."+task.id},scheduled.request)
+      .subscribe(state=>{if(state==="SUBSCRIBED")scheduled.request();});
+    void getExtra();
+    const resume=()=>{if(document.visibilityState==="visible")scheduled.request();};
+    const timer=setInterval(resume,15000);
+    window.addEventListener("focus",resume);window.addEventListener("online",resume);document.addEventListener("visibilitychange",resume);
+    return()=>{extraSerial.current++;scheduled.cancel();clearInterval(timer);window.removeEventListener("focus",resume);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",resume);void supabase.removeChannel(channel);};
+  },[getExtra,task.id,member.id]);
   async function run(fn:()=>Promise<void>,message:string,shouldClose=true){
     if(busy)return;
     setBusy(true);setErr("");
@@ -113,6 +131,29 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
       if(r.error)throw r.error;
       setNote("");
     },"الملاحظة اتحفظت.",false);
+  }
+  function beginNoteEdit(id:string,body:string,version:number){setNoteEdit({id,body,version});setErr("");}
+  async function saveEditedNote(){
+    if(!noteEdit||!canEditNotes||noteLock.current||busy)return;
+    const body=noteEdit.body.trim(),submission=noteEdit.id==="submission";
+    if(!body||body.length>10000){setErr("اكتب ملاحظة من 1 إلى 10000 حرف.");return;}
+    noteLock.current=true;
+    try{
+      await run(async()=>{
+        const r=submission?
+          await supabase.from("stc_tasks").update({submission_note:body}).eq("id",task.id).eq("version",noteEdit.version).is("deleted_at",null).neq("status","approved").select("id"):
+          await supabase.from("stc_comments").update({body}).eq("id",noteEdit.id).eq("task_id",task.id).eq("version",noteEdit.version).select("id");
+        if(r.error)throw r.error;
+        if(r.data?.length!==1)throw Error("الملاحظة اتغيرت من جهاز تاني أو التاسك اتعتمد. راجع آخر نسخة قبل التعديل.");
+        setNoteEdit(null);
+      },"تم تعديل الملاحظة وتحديثها عند ناردين.",false);
+    }finally{noteLock.current=false;}
+  }
+  function noteEditor(id:string,body:string,version:number,allowed:boolean){
+    return noteEdit?.id===id&&allowed?<div className="easy-note-edit-form">
+      <textarea aria-label="تعديل الملاحظة" rows={3} maxLength={10000} value={noteEdit.body} disabled={busy} onChange={e=>setNoteEdit(prev=>prev?{...prev,body:e.target.value}:null)}/>
+      <div className="easy-note-edit-actions"><button type="button" className="easy-btn easy-btn--navy" disabled={busy||!noteEdit.body.trim()} onClick={()=>void saveEditedNote()}><Check size={15}/> حفظ الملاحظة</button><button type="button" className="easy-link-btn" disabled={busy} onClick={()=>setNoteEdit(null)}>إلغاء</button></div>
+    </div>:<><p data-no-translate>{body}</p>{allowed&&<button type="button" className="easy-link-btn easy-note-edit-button" disabled={busy||!!noteEdit} onClick={()=>beginNoteEdit(id,body,version)}><Pencil size={14}/> تعديل الملاحظة</button>}</>;
   }
   async function saveEdit(form:HTMLFormElement){
     const f=new FormData(form);
@@ -157,7 +198,7 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
       <h2 id="easy-task-title">{task.title}</h2>
       {task.description&&<p className="easy-description">{task.description}</p>}
       <div className="easy-dialog-meta"><span><UserRound size={17}/>{team.find(p=>p.id===task.assignee_id)?.display_name||"من التيم"}</span><span><CalendarDays size={17}/>{date(task.due_date)}</span></div>
-      {task.submission_note&&<div className="easy-past-note"><b>ملاحظة مع التسليم</b><p>{task.submission_note}</p></div>}
+      {task.submission_note&&<div className="easy-past-note"><b>ملاحظة مع التسليم</b>{noteEditor("submission",task.submission_note,task.version,canEditNotes)}</div>}
       {task.review_note&&<div className="easy-past-note"><b>رد ناردين</b><p>{task.review_note}</p></div>}
       {task.status==="approved"&&<div className="easy-green-note"><CheckCircle2 size={22}/> ناردين وافقت على التاسك، عاش! 🎉</div>}
       {task.status==="waiting_review"&&<div className="easy-yellow-note"><Clock3 size={20}/>{manager?"التاسك ده مستني موافقتك.":"التاسك اتسلّم ومستني ناردين تراجعه."}</div>}
@@ -185,7 +226,7 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
         {files.map(f=><button type="button" className="easy-file" key={f.id} onClick={()=>void download(f)}>{f.filename}</button>)}
         {task.status!=="approved"&&<label className="easy-upload">ارفع ملف لو حابب<input type="file" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.currentTarget.value="";}}/></label>}
       </details>
-      {!!oldNotes.length&&<details className="easy-details"><summary>ملاحظات اتحفظت قبل كده ({oldNotes.length})</summary>{oldNotes.map(n=><p key={n.id} className="easy-past-note" data-no-translate>{n.body}</p>)}</details>}
+      {!!oldNotes.length&&<details className="easy-details"><summary>ملاحظات اتحفظت قبل كده ({oldNotes.length})</summary>{oldNotes.map(n=><div key={n.id} className="easy-past-note easy-saved-note">{noteEditor(n.id,n.body,n.version??1,canEditComment(n))}{n.edited_at&&<small className="easy-note-edited">تم التعديل · <span data-no-translate>{new Date(n.edited_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true})}</span></small>}</div>)}</details>}
       {!!taskEvents.length&&<details className="easy-details flow-task-history">
         <summary><History size={16}/> سجل حركة التاسك ({taskEvents.length})</summary>
         {taskEvents.map(event=><div key={event.id} className="flow-history-item">

@@ -1385,6 +1385,12 @@ const EN_ENTRIES: [string,string][] = [
   ["صباحًا أو مساءً","AM or PM"],
   ["من","From"],
   ["إلى","to"],
+  ["تعديل الملاحظة","Edit note"],
+  ["حفظ الملاحظة","Save note"],
+  ["تم التعديل","Edited"],
+  ["اكتب ملاحظة من 1 إلى 10000 حرف.","Enter a note between 1 and 10,000 characters."],
+  ["الملاحظة اتغيرت من جهاز تاني أو التاسك اتعتمد. راجع آخر نسخة قبل التعديل.","The note changed on another device or the task was approved. Check the latest version before editing."],
+  ["تم تعديل الملاحظة وتحديثها عند ناردين.","Note updated and synced to management."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

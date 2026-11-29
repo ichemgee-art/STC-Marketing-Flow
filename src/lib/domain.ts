@@ -57,6 +57,8 @@ export type Comment = {
   author_id: string;
   body: string;
   created_at: string;
+  version?: number;
+  edited_at?: string | null;
 };
 export type Attachment = {
   id: string;

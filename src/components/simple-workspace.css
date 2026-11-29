@@ -369,3 +369,5 @@ border:1px solid #eed58c;border-radius:12px;font-size:12px;font-weight:900}
 @media(prefers-reduced-motion:reduce){
  .flow-department-switch button{transition:none}
 }
+
+.easy-note-edit-form{display:grid;gap:9px;margin-top:9px}.easy-note-edit-form textarea{width:100%;min-height:90px;resize:vertical;padding:10px 12px;border:1px solid #d8e1eb;border-radius:9px;background:white;font:inherit;color:#253a55}.easy-note-edit-actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.easy-note-edit-button{margin-top:6px}.easy-note-edited{display:block;color:#637c96;margin-top:8px;font-size:11px}.easy-saved-note p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
