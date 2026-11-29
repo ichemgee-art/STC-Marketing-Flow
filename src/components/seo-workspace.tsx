@@ -207,7 +207,7 @@ export default function SeoWorkspace({slug,member,onBack}: {slug: string;member:
     if(!current)return;
     const bounds=companyMonthRange(current.month_key);
     const [a,b]=await Promise.all([
-      supabase.from("stc_seo_targets").select("id,target_count,cadence").eq("profile_id",profile.id).eq("month_key",current.month_key),
+      supabase.from("stc_seo_targets").select("id,target_count,cadence").is("archived_at",null).eq("profile_id",profile.id).eq("month_key",current.month_key),
       supabase.from("stc_seo_metrics").select("status").eq("profile_id",profile.id).eq("month_key",current.month_key),
     ]);
     if(serial!==snapshotSerial.current||!mounted.current||a.error||b.error)return;

@@ -3,7 +3,7 @@ import {reportBrands} from "./report-branding";
 import {formatCairoStamp,formatReportRange} from "./report-clock";
 import {CONTENT_HEADERS,contentReportRows,type ContentTask} from "./content-report";
 import {type DepartmentSheet,type ReportHour} from "./seo-monthly-export";
-import {inReportPeriod,campaignOverlaps,inCompanyMonth,companyMonthKey,companyMonthRange,type ReportPeriod} from "./report-period";
+import {cairoDate,inReportPeriod,campaignOverlaps,inCompanyMonth,companyMonthKey,companyMonthRange,type ReportPeriod} from "./report-period";
 export type Department="content"|"seo"|"media";
 export type ReportPerson={id:string;name:string;brand?:string};
 type Row=(string|number)[];
@@ -50,7 +50,8 @@ async function seo(person:ReportPerson,period:ReportPeriod,dailyOnly=false):Prom
  for(let m=companyMonthKey(period.first);m<=companyMonthKey(period.last);m=companyMonthKey(companyMonthRange(m).next))months.push(m);
  const rows:Row[]=[];
  for(const month of months){
-  const targets=await pages((a,b)=>supabase.from("stc_seo_targets").select("*").eq("profile_id",person.id).eq("month_key",month).order("id").range(a,b));
+  const allTargets=await pages((a,b)=>supabase.from("stc_seo_targets").select("*").eq("profile_id",person.id).eq("month_key",month).order("id").range(a,b));
+   const targets=allTargets.filter(t=>!t.archived_at||cairoDate(t.archived_at)>period.last);
   const progress:RecordRow[]=[];
   for(const ids of chunks(targets.map(t=>t.id)))progress.push(...await pages((a,b)=>supabase.from("stc_seo_progress").select("target_id,work_date,done_count,note").in("target_id",ids).gte("work_date",period.first).lt("work_date",period.next).order("id").range(a,b)));
   for(const t of targets){

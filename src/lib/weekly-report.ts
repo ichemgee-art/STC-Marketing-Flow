@@ -21,7 +21,7 @@ export async function loadWeeklySource(){
  pages((a,b)=>supabase.from("stc_seo_hours").select("id,profile_id,work_date,start_minutes,end_minutes,activities").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_media_briefs").select("*").is("deleted_at",null).order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_media_submissions").select("*").order("id").range(a,b)),
- pages((a,b)=>supabase.from("stc_seo_targets").select("id,profile_id,month_key,title,target_count,cadence").order("id").range(a,b)),
+ pages((a,b)=>supabase.from("stc_seo_targets").select("id,profile_id,month_key,title,target_count,cadence,archived_at").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_seo_progress").select("id,target_id,work_date,done_count").order("id").range(a,b))]);
  return {tasks,events,team,usage:usage as Usage[],profiles,hours,briefs,submissions,seoTargets,seoProgress};
 }
@@ -74,7 +74,7 @@ export function weeklySeoTargets(source:WeeklySource,brand:Brand,period:ReportPe
  const ids=new Set(source.profiles.filter(p=>String(p.brand).toLowerCase()===brand).map(p=>p.id));
  const result:{id:string;month:string;title:string;required:number|null;done:number;percent:number|null;status:string}[]=[];
  for(const t of source.seoTargets||[]){
-  if(!ids.has(t.profile_id)||t.cadence!=="monthly")continue;
+  if(!ids.has(t.profile_id)||t.cadence!=="monthly"||(t.archived_at&&cairoDate(t.archived_at)<=period.last))continue;
   const bounds=companyMonthRange(t.month_key);if(bounds.first>period.last||bounds.last<period.first)continue;
   const done=(source.seoProgress||[]).filter(p=>p.target_id===t.id&&inCompanyMonth(p.work_date,t.month_key)&&inReportPeriod(p.work_date,period)).reduce((sum,p)=>sum+Number(p.done_count),0);
   const required=t.target_count==null?null:Number(t.target_count);

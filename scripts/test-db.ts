@@ -260,11 +260,14 @@ async function main() {
   // Target deletion must be manager-only and must not affect an independent target.
   const independent=(await db.query<{id:string}>(`insert into public.stc_seo_targets(profile_id,month_key,title,target_count) values('${profile}','2026-12','QA target copy',1) returning id`)).rows[0].id;
   await asUser(a);
-  assert.equal((await db.query(`delete from public.stc_seo_targets where id='${target}' returning id`)).rows.length,0);
+  await denied(`delete from public.stc_seo_targets where id='${target}'`);
   await asUser(manager);
-  assert.equal((await db.query(`delete from public.stc_seo_targets where id='${target}' and profile_id='${profile}' and month_key='2026-12' returning id`)).rows.length,0);
-  assert.equal((await db.query(`delete from public.stc_seo_targets where id='${target}' and profile_id='${profile}' and month_key='2026-11' returning id`)).rows.length,1);
-  assert.equal((await db.query(`select id from public.stc_seo_progress where id='${progress}'`)).rows.length,0);
+  await denied(`delete from public.stc_seo_targets where id='${target}'`);
+  assert.equal((await db.query(`update public.stc_seo_targets set archived_at=now() where id='${target}' and month_key='2026-12' returning id`)).rows.length,0);
+  assert.equal((await db.query(`update public.stc_seo_targets set archived_at=now() where id='${target}' and month_key='2026-11' returning id`)).rows.length,1);
+  assert.equal((await db.query(`select id from public.stc_seo_progress where id='${progress}'`)).rows.length,1);
+  await asUser(a);await denied(`insert into public.stc_seo_progress(target_id,work_date,done_count,note) values('${target}','2026-11-23',1,'Archived')`);await asUser(manager);
+  assert.equal((await db.query(`update public.stc_seo_targets set archived_at=null where id='${target}' returning id`)).rows.length,1);
   assert.equal((await db.query(`select id from public.stc_seo_targets where id='${independent}'`)).rows.length,1);
   const snapshot=(await db.query<{id:string}>(`insert into public.stc_weekly_report_snapshots(brand,period_start,period_end,payload) values('stc','2026-11-20','2026-11-26','{}') returning id`)).rows[0].id;
   await asUser(a);

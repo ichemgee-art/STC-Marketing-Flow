@@ -1426,6 +1426,14 @@ const EN_ENTRIES: [string,string][] = [
   ["تم استرجاع المسودة.","Draft restored."],
   ["استرجاع مسودة السيرفر بدل المسودة الحالية؟","Replace your current draft with the cloud draft?"],
   ["حفظ المسودة الحالية بدل النسخة المحفوظة على السيرفر؟","Replace the cloud draft with your current draft?"],
+  ["أرشفة التارجت","Archive target"],
+  ["تأكيد أرشفة التارجت","Confirm target archive"],
+  ["هيتم نقل التارجت للأرشيف مع إنجازاته، وتقدري تسترجعيه. نسخة الموظف التاني والتقرير اليومي مش هيتأثروا.","The target and its achievements will be archived and can be restored. The other employee and daily reports are unaffected."],
+  ["تم نقل التارجت للأرشيف.","Target archived."],
+  ["التارجتات المؤرشفة","Archived targets"],
+  ["استرجاع التارجت","Restore target"],
+  ["تم استرجاع التارجت بإنجازاته.","Target restored with its achievements."],
+  ["التارجت مش متاح للاسترجاع.","Target is not available for restoration."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

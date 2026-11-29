@@ -10,7 +10,7 @@ import {progressCount,targetQuantity,isTargetComplete,countCompletedMonthlyTarge
 
 export type SeoTarget = {
   id:string;profile_id:string;month_key:string;title:string;details:string;
-  target_count:number|null;target_unit:string;cadence:"monthly"|"daily";
+  target_count:number|null;target_unit:string;cadence:"monthly"|"daily";archived_at?:string|null;
 };
 export type SeoProgress = {
   id:string;target_id:string;work_date:string;done_count:number;note:string;created_by:string;created_at:string;version?:number;
@@ -33,6 +33,7 @@ export default function SeoTargetBoard({
  const recent=targetMemory.get(cacheKey);
  const warm=recent&&Date.now()-recent.at<120_000?recent:null;
  const [targets,setTargets]=useState<SeoTarget[]>(()=>warm?.targets||[]);
+ const [archived,setArchived]=useState<SeoTarget[]>([]);
  const [progress,setProgress]=useState<SeoProgress[]>(()=>warm?.progress||[]);
  const [create,setCreate]=useState(false);
  const [editing,setEditing]=useState<SeoTarget|null>(null);
@@ -63,7 +64,7 @@ export default function SeoTargetBoard({
      .eq("profile_id",profileId).eq("month_key",monthKey).order("created_at");
    if(seq!==fetchSeq.current)return;
    if(t.error){onError(t.error.message);return;}
-   const list=t.data as SeoTarget[];
+   const all=t.data as SeoTarget[];const list=all.filter(t=>!t.archived_at);setArchived(manager?all.filter(t=>!!t.archived_at):[]);
    if(!list.length){
      setTargets([]);setProgress([]);setLoaded(true);
      targetMemory.set(cacheKey,{at:Date.now(),targets:[],progress:[]});
@@ -78,7 +79,7 @@ export default function SeoTargetBoard({
    }
    targetMemory.set(cacheKey,{at:Date.now(),targets:list,progress:entries});
    setTargets(list);setProgress(entries);setLoaded(true);
- },[profileId,monthKey,onError,cacheKey]);
+ },[profileId,monthKey,onError,cacheKey,manager]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{
    const resume=()=>{if(document.visibilityState==="visible")void load();};
@@ -105,7 +106,7 @@ export default function SeoTargetBoard({
    if(!month.data?.length)throw Error("افتحي نفس الشهر عند الموظف التاني الأول، وبعدها انسخي التارجت.");
    let duplicate=false;
    for(let offset=0;;offset+=500){
-     const r=await supabase.from("stc_seo_targets").select("title,details,target_count,cadence,target_unit").eq("profile_id",id).eq("month_key",monthKey).order("id").range(offset,offset+499);
+     const r=await supabase.from("stc_seo_targets").select("title,details,target_count,cadence,target_unit").is("archived_at",null).eq("profile_id",id).eq("month_key",monthKey).order("id").range(offset,offset+499);
      if(r.error)throw r.error;
      if((r.data||[]).some(t=>sameTarget(t,values))){duplicate=true;break;}
      if((r.data||[]).length<500)break;
@@ -118,11 +119,11 @@ export default function SeoTargetBoard({
    targetLock.current=true;setBusy(true);
    try{
      const confirmed=await confirmInCurrentLanguage(
-       "هيتم حذف التارجت المحدد نهائيًا مع كل الإنجازات المسجلة عليه. نسخة الموظف التاني والتقرير اليومي مش هيتأثروا.\n"+target.title,
-       {title:"تأكيد حذف التارجت",confirmText:"حذف التارجت",tone:"danger"}
+       "هيتم نقل التارجت للأرشيف مع إنجازاته، وتقدري تسترجعيه. نسخة الموظف التاني والتقرير اليومي مش هيتأثروا.\n"+target.title,
+       {title:"تأكيد أرشفة التارجت",confirmText:"أرشفة التارجت",tone:"normal"}
      );
      if(!confirmed)return;
-     const r=await supabase.from("stc_seo_targets").delete().eq("id",target.id).eq("profile_id",profileId).eq("month_key",monthKey).select("id");
+     const r=await supabase.from("stc_seo_targets").update({archived_at:new Date().toISOString()}).eq("id",target.id).eq("profile_id",profileId).eq("month_key",monthKey).is("archived_at",null).select("id");
      if(r.error)throw r.error;
      if(r.data?.length!==1)throw Error("التارجت مش موجود أو مش مسموح بحذفه.");
      clearSeoTargetMemory();
@@ -130,8 +131,12 @@ export default function SeoTargetBoard({
      if(editing?.id===target.id){setEditing(null);setCreate(false);}
      if(active===target.id)setActive(null);
      await load();await onUpdated?.();
-     onNotice("تم حذف التارجت بنجاح.");
+     onNotice("تم نقل التارجت للأرشيف.");
    }catch(e){onError(targetError(e));}finally{targetLock.current=false;setBusy(false);}
+ }
+ async function restoreTarget(target:SeoTarget){
+   if(!manager||targetLock.current)return;targetLock.current=true;setBusy(true);
+   try{const r=await supabase.from("stc_seo_targets").update({archived_at:null}).eq("id",target.id).eq("profile_id",profileId).eq("month_key",monthKey).not("archived_at","is",null).select("id");if(r.error)throw r.error;if(r.data?.length!==1)throw Error("التارجت مش متاح للاسترجاع.");clearSeoTargetMemory();await load();await onUpdated?.();onNotice("تم استرجاع التارجت بإنجازاته.");}catch(e){onError(targetError(e));}finally{targetLock.current=false;setBusy(false);}
  }
  async function copyTarget(target:SeoTarget){
    if(!manager||!otherSlug||targetLock.current)return;
@@ -221,6 +226,7 @@ export default function SeoTargetBoard({
     {!editing&&otherSlug&&<label style={{display:"flex",alignItems:"center",gap:8,flexDirection:"row"}}><input type="checkbox" name="alsoCopy" disabled={busy} style={{width:18,height:18,flexShrink:0}}/> <span>ضيفي نفس التارجت عند <span data-no-translate>{otherName}</span> كمان</span></label>}
     <button type="submit" className="seo-target-save" disabled={busy}>{busy?"بنحفظ…":"احفظي التارجت"}</button>
   </form>}
+  {manager&&archived.length>0&&<details className="seo-progress-history"><summary>التارجتات المؤرشفة ({archived.length})</summary>{archived.map(t=><div key={t.id}><b data-no-translate>{t.title}</b><p data-no-translate>{t.details}</p><small>{t.target_count??"—"}</small><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>void restoreTarget(t)}>استرجاع التارجت</button></div>)}</details>}
   {!loaded&&<p className="seo-empty-inline">بنحمّل التارجت…</p>}
   {loaded&&!targets.length&&<div className="seo-target-empty">
     <Target size={28}/><strong>لسه ناردين ماحددتش تارجت جديد للشهر ده.</strong>
@@ -261,7 +267,7 @@ export default function SeoTargetBoard({
        {numeric&&target.cadence==="daily"&&<p className="seo-target-month-count">إجمالي اللي اتسجّل في الشهر: {all}</p>}
        </div>
        <div className="seo-live-actions">
-         {manager&&<div className="seo-live-manager-actions"><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>{otherSlug&&<button type="button" className="seo-live-edit seo-live-copy" disabled={busy} onClick={()=>void copyTarget(target)}><Copy size={14}/> نسخ إلى <span data-no-translate>{otherName}</span></button>}<button type="button" className="seo-live-edit seo-live-delete" disabled={busy} onClick={()=>void deleteTarget(target)}><Trash2 size={14}/> حذف التارجت</button></div>}
+         {manager&&<div className="seo-live-manager-actions"><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>{otherSlug&&<button type="button" className="seo-live-edit seo-live-copy" disabled={busy} onClick={()=>void copyTarget(target)}><Copy size={14}/> نسخ إلى <span data-no-translate>{otherName}</span></button>}<button type="button" className="seo-live-edit seo-live-delete" disabled={busy} onClick={()=>void deleteTarget(target)}><Trash2 size={14}/> أرشفة التارجت</button></div>}
        {!manager&&!completed&&<button type="button" className="seo-live-done-btn" disabled={busy} onClick={()=>{setActive(active===target.id?null:target.id);setNote("");setAmount("1");}}>
          <ClipboardCheck size={17}/> {active===target.id?"اقفل تسجيل الإنجاز":"سجّل Done / إنجاز"}
        </button>}
