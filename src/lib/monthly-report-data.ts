@@ -1,4 +1,5 @@
 import {supabase} from "./supabase";
+import {formatCairoStamp,formatReportRange} from "./report-clock";
 import {CONTENT_HEADERS,contentReportRows,type ContentTask} from "./content-report";
 import {type DepartmentSheet,type ReportHour} from "./seo-monthly-export";
 import {inReportPeriod,campaignOverlaps,inCompanyMonth,companyMonthKey,companyMonthRange,type ReportPeriod} from "./report-period";
@@ -10,7 +11,7 @@ const status:Record<string,string>={todo:"لم يبدأ",in_progress:"جاري �
 const label=(v:unknown)=>status[String(v)]||String(v??"");
 const str=(v:unknown)=>v==null?"":String(v);
 const lines=(...s:(string|false|undefined)[])=>s.filter(Boolean).join("\n");
-const stamp=(v:string)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(v));
+const stamp=formatCairoStamp;
 const mins=(v:number)=>String(Math.floor(v/60)).padStart(2,"0")+":"+String(v%60).padStart(2,"0");
 async function pages(query:(from:number,to:number)=>PromiseLike<{data:RecordRow[]|null;error:unknown}>){
  const all:RecordRow[]=[];for(let from=0;;from+=500){const r=await query(from,from+499);if(r.error)throw r.error;const data=r.data||[];all.push(...data);if(data.length<500)return all;}
@@ -41,7 +42,7 @@ async function seo(person:ReportPerson,period:ReportPeriod,dailyOnly=false):Prom
  if(dailyOnly){
   const {hours}=await loadSeoDaily(person,period);
   const rows:Row[]=[["","إجمالي الساعات","ساعات الفترة","","",mins(hours.reduce((n,x)=>n+x.end_minutes-x.start_minutes,0))]];
-  for(const h of hours.sort((a,b)=>a.work_date.localeCompare(b.work_date)||a.start_minutes-b.start_minutes))rows.push([h.work_date,"فترة عمل",mins(h.start_minutes)+" – "+mins(h.end_minutes),h.activities,"",mins(h.end_minutes-h.start_minutes)]);
+  for(const h of hours.sort((a,b)=>a.work_date.localeCompare(b.work_date)||a.start_minutes-b.start_minutes))rows.push([h.work_date,"فترة عمل",formatReportRange(h.start_minutes,h.end_minutes),h.activities,"",mins(h.end_minutes-h.start_minutes)]);
   return rows;
  }
  const months:string[]=[];

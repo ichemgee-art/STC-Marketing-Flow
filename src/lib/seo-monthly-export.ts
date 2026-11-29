@@ -2,6 +2,7 @@
 export type ReportHour={work_date:string;start_minutes:number;end_minutes:number;activities:string};
 export type ReportAchievement={work_date:string;title:string;unit:string;qualitative?:boolean;done_count:number;note:string};
 import {companyReportMonth,companyMonthRange,type ReportPeriod} from "./report-period";
+import {formatReportClock} from "./report-clock";
 type Report={profileName:string;brand:string;monthKey:string;hours:ReportHour[];done:ReportAchievement[];period?:ReportPeriod;hoursOnly?:boolean};
 export function monthBounds(month:string){return companyMonthRange(month);}
 
@@ -13,7 +14,7 @@ const ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main",rel="http:/
 const header=(labels:string[])=>labels.map(v=>c(v,1));
 const duration=(m:number)=>c(m/1440,4);
 const day=(s:string)=>c(Date.parse(s+"T00:00:00Z")/86400000+25569,2);
-const time=(m:number)=>c(m/1440,3);
+const time=(m:number)=>c(formatReportClock(m));
 function sheet(rows:Cell[][],widths:number[]){
  const end=String.fromCharCode(64+widths.length);
  return xml+'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("")+'</cols><sheetData>'+rows.map((row,i)=>{
@@ -54,7 +55,7 @@ export function buildSeoMonthlyWorkbook(report:Report){
  for(const date of days){const rows=hours.filter(h=>h.work_date===date);daily.push([day(date),duration(rows.reduce((n,h)=>n+h.end_minutes-h.start_minutes,0)),c(rows.length),c(rows.map(h=>h.activities).join("\n")),...(report.hoursOnly?[]:[c(done.filter(h=>h.work_date===date&&h.done_count>0).length)])]);}
  const achievements=prefix("STC | الإنجازات المسجلة Done",["التاريخ","التارجت","المنفذ","حالة التنفيذ","الملاحظات"]);
  for(const h of done)achievements.push([day(h.work_date),c(h.title),c(h.qualitative?"":h.done_count),c(h.done_count===0?"لم يتم التنفيذ":h.qualitative?"تم التنفيذ":""),c(h.note||"")]);
- const names=[period.fileKey===report.monthKey?"ملخص الشهر":"ملخص الفترة","فترات العمل","الإنجازات"],sheets=[sheet(daily,[17,23,17,85,22]),sheet(detail,[17,17,17,18,85]),sheet(achievements,[17,42,15,20,75])];
+ const names=[period.fileKey===report.monthKey?"ملخص الشهر":"ملخص الفترة","فترات العمل","الإنجازات"],sheets=[sheet(daily,[17,23,17,85,22]),sheet(detail,[17,23,23,18,85]),sheet(achievements,[17,42,15,20,75])];
  return packWorkbook(report.hoursOnly?names.slice(0,2):names,report.hoursOnly?[sheet(daily,[17,23,17,85]),sheets[1]]:sheets);
 }
 function packWorkbook(names:string[],sheets:string[]){

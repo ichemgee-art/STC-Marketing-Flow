@@ -1,0 +1,6 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {formatReportClock,formatReportRange,timeInputValue,formatCairoStamp} from "../src/lib/report-clock";
+import {buildSeoMonthlyWorkbook} from "../src/lib/seo-monthly-export";
+import {parseSeoWorkbook} from "../src/lib/seo-workbook";
+test("12-hour clock preserves original time and range order",()=>{assert.equal(formatReportClock(480),"8:00 صباحًا");assert.equal(formatReportClock(900),"3:00 عصرًا");assert.equal(formatReportClock(1020),"5:00 عصرًا");assert.equal(formatReportClock(780,"en"),"1:00 PM");assert.equal(formatReportClock(0),"12:00 صباحًا");assert.equal(formatReportRange(480,900),"من 8:00 صباحًا إلى 3:00 عصرًا");assert.equal(timeInputValue(12,0,"AM"),"00:00");assert.equal(timeInputValue(3,25,"PM"),"15:25");assert.equal(formatCairoStamp("2026-11-29T11:00:00Z"),"2026-11-29 · 1:00 ظهرًا");});
+test("daily Excel has readable time labels and duration stays numeric",()=>{const parsed=parseSeoWorkbook(Buffer.from(buildSeoMonthlyWorkbook({profileName:"QA",brand:"iChem",monthKey:"2026-12",hoursOnly:true,hours:[{work_date:"2026-11-26",start_minutes:480,end_minutes:900,activities:"Work"}],done:[]})));assert.equal(parsed.sheets[1].cells.B5,"8:00 صباحًا");assert.equal(parsed.sheets[1].cells.C5,"3:00 عصرًا");assert.equal(Number(parsed.sheets[1].cells.D5),7/24);});

@@ -1376,6 +1376,15 @@ const EN_ENTRIES: [string,string][] = [
   ["هيتم حذف التارجت المحدد نهائيًا مع كل الإنجازات المسجلة عليه. نسخة الموظف التاني والتقرير اليومي مش هيتأثروا.","The selected target and all its recorded achievements will be permanently deleted. The other employee's copy and the daily work report will not be affected."],
   ["التارجت مش موجود أو مش مسموح بحذفه.","Target not found or deletion not permitted."],
   ["تم حذف التارجت بنجاح.","Target deleted successfully."],
+  ["صباحًا","AM"],
+  ["ظهرًا","PM"],
+  ["عصرًا","PM"],
+  ["مساءً","PM"],
+  ["الساعة","Hour"],
+  ["الدقائق","Minutes"],
+  ["صباحًا أو مساءً","AM or PM"],
+  ["من","From"],
+  ["إلى","to"],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)
