@@ -644,6 +644,8 @@ export default function SimpleWorkspace(){
   },[userId,tasks]);
   const assignedSeo=seoPeople.find(p=>p.member_id===member?.id)?.slug||null;
   const assignedMedia=mediaPeople.some(p=>p.member_id===member?.id);
+  const [presence,setPresence]=useState<Record<string,string>>({});
+  useEffect(()=>{if(!member?.active||member.id!==userId)return;const id=member.id;let active=true;const beat=async()=>{if(!navigator.onLine)return;const r=await supabase.from("stc_account_presence").update({last_seen:new Date().toISOString()}).eq("member_id",id).select("member_id");if(active&&!r.error&&!r.data?.length)await supabase.from("stc_account_presence").insert({member_id:id});if(member.role==="manager"){const all=await supabase.from("stc_account_presence").select("member_id,last_seen");if(active&&!all.error)setPresence(Object.fromEntries((all.data||[]).map(r=>[r.member_id,r.last_seen])));}};void beat();const timer=setInterval(()=>void beat(),30000);const wake=()=>void beat();window.addEventListener("focus",wake);window.addEventListener("online",wake);return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",wake);window.removeEventListener("online",wake);};},[userId,member?.id,member?.active,member?.role]);
   if(!ready)return <div className="easy-loading">بنفتح مساحة الشغل…</div>;
   if(!session)return <main className="easy-login" dir="rtl">
     <div className="easy-login-brand"><BrandLockup size="large"/><h1>شغلنا كله في مكان واحد.</h1><p>ناردين تبعت التاسك، تخلصه، وهي تراجعه وتوافق عليه.</p></div>
@@ -687,6 +689,7 @@ export default function SimpleWorkspace(){
       </section>
       {err&&<div className="easy-error" role="alert">{err}<button onClick={()=>void refresh()}>جرّب تاني</button></div>}
       {manager&&<>
+        <details className="flow-review-inbox"><summary>الحسابات المتصلة الآن</summary><p>آخر اتصال خلال 90 ثانية — حالة تقريبية للحساب، مش للشخص داخل Team.</p>{team.filter(p=>p.role==="manager"||p.shared_team||seoPeople.some(x=>x.member_id===p.id)||mediaPeople.some(x=>x.member_id===p.id)).map(p=><div key={p.id} className="flow-history-item"><b>{p.display_name}</b><small>{presence[p.id]&&Date.now()-Date.parse(presence[p.id])<90000?"متصل":"غير متصل"}</small></div>)}</details>
         <section className="flow-review-inbox">
           <div className="flow-inbox-title"><div><h2><CheckCircle2 size={19}/> المراجعات <span className="stc-review-count">{reviewCount}</span></h2><p>{reviewCount?"تسليمات محتاجة قرار منك":"كل التسليمات متراجعة"}</p></div>
             {reviewCount>0&&<button className="stc-review-toggle" type="button" aria-expanded={reviewExpanded} aria-controls="stc-review-list" onClick={()=>setReviewExpanded(v=>!v)}>{reviewExpanded?"إخفاء التفاصيل":"عرض المراجعات"}<ChevronLeft size={16}/></button>}

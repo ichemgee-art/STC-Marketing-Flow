@@ -75,7 +75,7 @@ async function media(person:ReportPerson,period:ReportPeriod,brands:unknown[]):P
   if(!inReportPeriod(x.created_at,period)&&!inReportPeriod(x.updated_at,period)&&!inReportPeriod(r?.created_at,period)&&!inReportPeriod(r?.updated_at,period)&&!overlap)continue;
   const date=inReportPeriod(x.created_at,period)?stamp(x.created_at):overlap?(r!.start_date<first?first:r!.start_date):inReportPeriod(r?.created_at,period)?stamp(r!.created_at):inReportPeriod(r?.updated_at,period)?stamp(r!.updated_at):stamp(x.updated_at);
   brands.push(x.report_brand);
-  rows.push([date,"حملة إعلانية",x.post_url,lines("التكليف: "+stamp(x.created_at),x.goal,x.instructions,r&&"رابط التقرير: "+r.campaign_post,r&&"الهدف: "+r.campaign_goal,r&&"الفترة: "+str(r.start_date)+" – "+str(r.end_date),r&&"العملة: "+r.currency,r&&"النتائج: "+r.results,r?.note,r?.review_note,r&&"آخر تحديث للتقرير: "+stamp(r.updated_at)),label(r?.status||"todo"),r?.daily_budget??""]);
+  rows.push([date,"حملة إعلانية",x.post_url,lines("التكليف: "+stamp(x.created_at),x.goal,x.instructions,r&&"رابط التقرير: "+r.campaign_post,r&&"الهدف: "+r.campaign_goal,r&&"الفترة: "+str(r.start_date)+" – "+str(r.end_date),r&&"العملة: "+r.currency,r&&"النتائج: "+r.results,r?.actual_spend!=null&&"المصروف الفعلي: "+r.actual_spend+" "+r.currency,r?.results_count!=null&&"عدد النتائج: "+r.results_count+" "+(r.result_label||""),r?.note,r?.review_note,r&&"آخر تحديث للتقرير: "+stamp(r.updated_at)),label(r?.status||"todo"),r?.daily_budget??""]);
  }
  return rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
 }

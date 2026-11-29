@@ -27,15 +27,15 @@ type Submission={
  id:string;brief_id:string;campaign_post:string;campaign_goal:string;
  daily_budget:number|null;currency:string;start_date:string|null;end_date:string|null;
  results:string;note:string;status:ReviewStatus;review_note:string;
- submitted_by:string;reviewed_by:string|null;created_at:string;updated_at:string;
+ submitted_by:string;reviewed_by:string|null;created_at:string;updated_at:string;actual_spend?:number|null;results_count?:number|null;result_label?:string;
 };
 type AnswerForm={
  campaign_post:string;campaign_goal:string;daily_budget:string;currency:string;
- start_date:string;end_date:string;results:string;note:string;
+ start_date:string;end_date:string;results:string;note:string;actual_spend:string;results_count:string;result_label:string;
 };
 const initialAnswers:AnswerForm={
  campaign_post:"",campaign_goal:"",daily_budget:"",currency:"EGP",
- start_date:"",end_date:"",results:"",note:"",
+ start_date:"",end_date:"",results:"",note:"",actual_spend:"",results_count:"",result_label:"",
 };
 const allowedCurrencies=["EGP","USD","EUR","SAR","AED","OTHER"];
 const statusCopy:Record<ReviewStatus,string>={
@@ -158,7 +158,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
    campaign_post:existing.campaign_post,campaign_goal:existing.campaign_goal,
    daily_budget:existing.daily_budget===null?"":String(existing.daily_budget),
    currency:existing.currency,start_date:existing.start_date||"",end_date:existing.end_date||"",
-   results:existing.results,note:existing.note,
+   results:existing.results,note:existing.note,actual_spend:existing.actual_spend==null?"":String(existing.actual_spend),results_count:existing.results_count==null?"":String(existing.results_count),result_label:existing.result_label||"",
   }:initialAnswers;
   try{
    const raw=sessionStorage.getItem(draftKey);
@@ -185,7 +185,9 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
   if(fields.start_date&&fields.end_date&&fields.end_date<fields.start_date){
    setError("تاريخ النهاية مينفعش يكون قبل البداية.");return;
   }
-  if(![fields.campaign_post,fields.campaign_goal,fields.results,fields.note,fields.start_date,fields.end_date].some(v=>v.trim())&&amount===null){setError("اكتب بيانات الحملة قبل الإرسال، أو وضح إن النتائج لسه غير متاحة.");return;}
+  const spend=fields.actual_spend.trim()===""?null:Number(fields.actual_spend),count=fields.results_count.trim()===""?null:Number(fields.results_count);
+  if((spend!==null&&(!Number.isFinite(spend)||spend<0||spend>100000000))||(count!==null&&(!Number.isInteger(count)||count<0||count>1000000000))){setError("راجعي المصروف الفعلي وعدد النتائج.");return;}
+  if(![fields.campaign_post,fields.campaign_goal,fields.results,fields.note,fields.start_date,fields.end_date].some(v=>v.trim())&&amount===null&&spend===null&&count===null){setError("اكتب بيانات الحملة قبل الإرسال، أو وضح إن النتائج لسه غير متاحة.");return;}
   setBusy(true);setError("");
   try{
    if(!navigator.onLine)throw new Error("الإنترنت مش متصل. المسودة محفوظة.");
@@ -193,12 +195,12 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
     campaign_post:fields.campaign_post.trim(),campaign_goal:fields.campaign_goal.trim(),
     daily_budget:amount,currency:fields.currency,
     start_date:fields.start_date||null,end_date:fields.end_date||null,
-    results:fields.results.trim(),note:fields.note.trim(),status:"pending_review",
+    results:fields.results.trim(),note:fields.note.trim(),actual_spend:spend,results_count:count,result_label:fields.result_label.trim(),status:"pending_review",
    };
    const response=existing?
     await supabase.from("stc_media_submissions")
      .update({...values,review_note:"",reviewed_by:null})
-     .eq("id",existing.id).eq("status","changes_requested").select("id"):
+     .eq("id",existing.id).eq("status",existing.status).eq("updated_at",existing.updated_at).select("id"):
     await supabase.from("stc_media_submissions")
      .insert({...values,brief_id:brief.id,submitted_by:member.id}).select("id");
    if(response.error)throw response.error;
@@ -211,7 +213,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
   }finally{setBusy(false);}
  }
  return <Modal title={existing?"عدّل إجاباتك وابعتهـا تاني":"تقرير الكامبين — 5 أسئلة"}
-  description="جاوب عن اللي تعرفه فقط؛ كل الإجابات والملاحظة اختيارية." onClose={onClose}>
+  description="جاوب عن البيانات المتاحة. لازم تسجل معلومة واحدة على الأقل قبل الإرسال." onClose={onClose}>
   <form className="mb2-form mb2-answer-form" onSubmit={event=>void submit(event)}>
    <div className="mb2-brief-reminder"><span>التكليف الأصلي من ناردين</span>
     <a dir="ltr" href={brief.post_url} target="_blank" rel="noopener noreferrer">
@@ -261,6 +263,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
      onChange={e=>set("results",e.target.value)}
      placeholder="اكتب النتايج: رسائل / Leads / Clicks / مبيعات أو أي أرقام متاحة"/>
    </label>
+   <details className="mb2-field"><summary>المصروف الفعلي والنتائج بالأرقام (اختياري)</summary><label>المصروف الفعلي حتى الآن ({fields.currency})<input type="number" min={0} max={100000000} step=".01" value={fields.actual_spend} onChange={e=>set("actual_spend",e.target.value)}/></label><label>عدد النتائج<input type="number" min={0} max={1000000000} step={1} value={fields.results_count} onChange={e=>set("results_count",e.target.value)}/></label><label>نوع النتيجة<input maxLength={100} value={fields.result_label} onChange={e=>set("result_label",e.target.value)} placeholder="Messages / Leads / Clicks"/></label></details>
    <label className="mb2-field">ملاحظة إضافية <span className="mb2-optional">اختياري</span>
     <textarea rows={2} maxLength={4000} value={fields.note}
      onChange={e=>set("note",e.target.value)} placeholder="أي تفاصيل أو ملاحظات لأستاذة ناردين"/>
@@ -290,6 +293,12 @@ function AnswerCard({index,question,answer,emphasis=false,link=false,money=false
  </article>;
 }
 
+function MediaHistory({briefId}:{briefId:string}){
+ const [rows,setRows]=useState<{id:string;snapshot:Submission;archived_at:string}[]>([]),[err,setErr]=useState("");
+ async function load(){const r=await supabase.from("stc_media_submission_history").select("id,snapshot,archived_at").eq("brief_id",briefId).order("archived_at",{ascending:false});if(r.error)setErr(r.error.message);else setRows(r.data||[]);}
+ useEffect(()=>{void load();},[briefId]);
+ return <details className="mb2-field" onToggle={e=>{if(e.currentTarget.open)void load();}}><summary>سجل تقارير الحملة السابقة ({rows.length})</summary>{err&&<p>{err}</p>}{!rows.length&&<p>مفيش تقارير سابقة.</p>}{rows.map(r=><article key={r.id} className="mb2-qa-card"><b>{dateTime(r.snapshot.updated_at)} · {statusCopy[r.snapshot.status]}</b><p data-no-translate>{r.snapshot.results||"—"}</p><small>المصروف الفعلي: {r.snapshot.actual_spend??"—"} {r.snapshot.currency} · عدد النتائج: {r.snapshot.results_count??"—"} {r.snapshot.result_label||""}</small>{r.snapshot.review_note&&<p data-no-translate>{r.snapshot.review_note}</p>}</article>)}</details>;
+}
 function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy}:{
  brief:Brief;submission:Submission;manager:boolean;busy:boolean;
  onRequestChanges:(note:string)=>void;onApproved:()=>void;
@@ -326,6 +335,8 @@ function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy
    </article>
    <AnswerCard index={5} question="إيه النتائج؟" answer={submission.results} emphasis/>
   </div>
+  {(submission.actual_spend!=null||submission.results_count!=null)&&<div className="mb2-report-meta"><span>المصروف الفعلي: {submission.actual_spend==null?"—":formatNumber(Number(submission.actual_spend))+" "+submission.currency}</span><span>عدد النتائج: {submission.results_count??"—"} {submission.result_label||""}</span>{submission.actual_spend!=null&&Number(submission.results_count)>0&&<span>تكلفة النتيجة: {formatNumber(Number(submission.actual_spend)/Number(submission.results_count))} {submission.currency}</span>}</div>}
+  <MediaHistory briefId={brief.id}/>
   {submission.note&&<div className="mb2-reporter-note"><MessageSquareText size={18}/>
    <div><strong>ملاحظة أحمد</strong><p dir="auto">{submission.note}</p></div></div>}
   {submission.review_note&&<div className="mb2-feedback"><strong>ملاحظة ناردين:</strong> {submission.review_note}</div>}
@@ -463,7 +474,7 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
   try{
    const response=await supabase.from("stc_media_submissions").update({
     status,review_note:note,reviewed_by:member.id,
-   }).eq("id",item.id).eq("status","pending_review").select("id");
+   }).eq("id",item.id).eq("status","pending_review").eq("updated_at",item.updated_at).select("id");
    if(response.error)throw response.error;
    if(!response.data?.length)throw new Error("التقرير اتحرك من حساب تاني. حدّثي الصفحة.");
    await load();showToast(status==="approved"?"تم اعتماد تقرير أحمد بنجاح.":"التقرير رجع لأحمد مع الملاحظة.");
@@ -552,6 +563,7 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
          </button>:
          <span className="mb2-card-waiting"><Clock3 size={16}/> مستني تقرير أحمد</span>
        }
+       {!manager&&submission?.status==="approved"&&<button type="button" className="mb2-secondary" onClick={()=>setAnswering(brief)}><Pencil size={16}/> تحديث نتائج الحملة</button>}
        {manager&&<details className="mb2-card-menu">
          <summary aria-label="إجراءات التكليف" title="إجراءات التكليف"><MoreHorizontal size={20}/></summary>
          <div className="mb2-card-menu__items">

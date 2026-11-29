@@ -1434,6 +1434,19 @@ const EN_ENTRIES: [string,string][] = [
   ["استرجاع التارجت","Restore target"],
   ["تم استرجاع التارجت بإنجازاته.","Target restored with its achievements."],
   ["التارجت مش متاح للاسترجاع.","Target is not available for restoration."],
+  ["المصروف الفعلي والنتائج بالأرقام (اختياري)","Actual spend and numerical results (optional)"],
+  ["المصروف الفعلي حتى الآن","Actual spend to date"],
+  ["عدد النتائج","Result count"],
+  ["نوع النتيجة","Result type"],
+  ["المصروف الفعلي:","Actual spend:"],
+  ["تكلفة النتيجة:","Cost per result:"],
+  ["تحديث نتائج الحملة","Update campaign results"],
+  ["سجل تقارير الحملة السابقة","Previous campaign reports"],
+  ["مفيش تقارير سابقة.","No previous reports."],
+  ["راجعي المصروف الفعلي وعدد النتائج.","Check actual spend and result count."],
+  ["الحسابات المتصلة الآن","Accounts online now"],
+  ["آخر اتصال خلال 90 ثانية — حالة تقريبية للحساب، مش للشخص داخل Team.","Seen within 90 seconds — approximate account status, not individual team member status."],
+  ["غير متصل","Offline"],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)
