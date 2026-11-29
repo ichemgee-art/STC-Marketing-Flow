@@ -251,17 +251,22 @@ export default function SeoTargetBoard({
       const entries=progress.filter(p=>p.target_id===target.id&&inCompanyMonth(p.work_date,monthKey)&&(target.cadence==="monthly"||p.work_date===day));
       const legacy=progress.filter(p=>p.target_id===target.id&&!inCompanyMonth(p.work_date,monthKey));
       return <article key={target.id} className={"seo-live-card"+(completed?" is-done":"")}>
-       <div className="seo-live-card-top"><span className={"seo-live-cadence "+target.cadence}>{target.cadence==="daily"?"تارجت يومي":"تارجت شهري"}</span>
+       <div className="seo-live-intro"><div className="seo-live-card-top"><span className={"seo-live-cadence "+target.cadence}>{target.cadence==="daily"?"تارجت يومي":"تارجت شهري"}</span>
          <span className={completed?"seo-live-badge done":"seo-live-badge"}>{completed?"اتعمل ✓":manager?"مستني تنفيذ":"لسه شغال"}</span></div>
-       <h3>{target.title}</h3>{target.details&&<p className="seo-live-details">{target.details}</p>}
+       <h3>{target.title}</h3>{target.details&&<p className="seo-live-details">{target.details}</p>}</div>
+       <div className={"seo-live-stats"+(!numeric?" seo-live-stats--qualitative":"")}>
        {numeric&&<><div className="seo-live-figures"><strong>{done} <span>/ {target.target_count}</span></strong><small>{target.cadence==="daily"?"في اليوم":"في الشهر"}</small></div>
        <div className="seo-live-track"><div style={{width:pct+"%"}}/></div></>}
-       <div className="seo-live-card-foot"><span>{numeric?<>{pct}% من المطلوب {target.cadence==="daily"?"النهارده":""}</>:completed?"تم التنفيذ":"مهمة بدون عدد"}</span>
-         {manager&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>{otherSlug&&<button type="button" className="seo-live-edit" disabled={busy} onClick={()=>void copyTarget(target)}><Copy size={14}/> نسخ إلى <span data-no-translate>{otherName}</span></button>}<button type="button" className="seo-live-edit" style={{color:"#b42318"}} disabled={busy} onClick={()=>void deleteTarget(target)}><Trash2 size={14}/> حذف التارجت</button></div>}</div>
+       <div className="seo-live-card-foot"><span>{numeric?<>{pct}% من المطلوب {target.cadence==="daily"?"النهارده":""}</>:completed?"تم التنفيذ":"مهمة بدون عدد"}</span></div>
        {numeric&&target.cadence==="daily"&&<p className="seo-target-month-count">إجمالي اللي اتسجّل في الشهر: {all}</p>}
+       </div>
+       <div className="seo-live-actions">
+         {manager&&<div className="seo-live-manager-actions"><button type="button" className="seo-live-edit" disabled={busy} onClick={()=>{setEditing(target);setCreate(false);}}><Pencil size={14}/> تعديل</button>{otherSlug&&<button type="button" className="seo-live-edit seo-live-copy" disabled={busy} onClick={()=>void copyTarget(target)}><Copy size={14}/> نسخ إلى <span data-no-translate>{otherName}</span></button>}<button type="button" className="seo-live-edit seo-live-delete" disabled={busy} onClick={()=>void deleteTarget(target)}><Trash2 size={14}/> حذف التارجت</button></div>}
        {!manager&&!completed&&<button type="button" className="seo-live-done-btn" disabled={busy} onClick={()=>{setActive(active===target.id?null:target.id);setNote("");setAmount("1");}}>
          <ClipboardCheck size={17}/> {active===target.id?"اقفل تسجيل الإنجاز":"سجّل Done / إنجاز"}
        </button>}
+       </div>
+       <div className="seo-live-extra">
        {!manager&&active===target.id&&!completed&&<form className="seo-live-progress-form" onSubmit={e=>{e.preventDefault();void saveProgress(target);}}>
          {target.target_count!==null&&<label>عملت كام؟<input type="number" min="0" max={Math.max(0,target.target_count-done)} value={amount} onChange={e=>setAmount(e.target.value)} required/></label>}
          <label>ملاحظة (اختياري)<textarea rows={2} value={note} onChange={e=>setNote(e.target.value)} placeholder="اللي خلّصته أو رابط الشغل…"/></label>
@@ -271,6 +276,7 @@ export default function SeoTargetBoard({
          {entries.map(entry=><div key={entry.id}><b>{numeric?entry.done_count:entry.done_count>0?"تم التنفيذ":"لم يتم التنفيذ"} · {entry.work_date}</b>{!inCompanyMonth(entry.work_date,monthKey)&&<small>تسجيل سابق خارج الفترة</small>}{entry.note&&<p data-no-translate>{entry.note}</p>}{!manager&&entry.created_by===memberId&&<SeoProgressEdit entry={entry} qualitative={!numeric} onSaved={load} onNotice={onNotice} onError={onError}/>}</div>)}
        </details>}
        {legacy.length>0&&<details className="seo-progress-history"><summary>تسجيلات قديمة خارج الفترة ({legacy.length})</summary>{legacy.map(entry=><div key={entry.id}><b>{entry.work_date} · {numeric?entry.done_count:entry.done_count>0?"تم التنفيذ":"لم يتم التنفيذ"}</b>{entry.note&&<p data-no-translate>{entry.note}</p>}</div>)}</details>}
+       </div>
       </article>;
     })}</div>
   </>}
