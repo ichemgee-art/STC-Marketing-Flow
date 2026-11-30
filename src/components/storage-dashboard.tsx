@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Archive, ArrowRight, Cloud, Database, Download, File, FileImage, FileSpreadsheet, Folder, HardDrive, Image as ImageIcon, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import BrandLockup from "./brand-lockup";
+import {readableError} from "@/lib/workspace-quality";
 import "./storage-dashboard.css";
 
 type StorageBucket = {
@@ -56,7 +57,8 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
   const [overview,setOverview]=useState<StorageOverview|null>(
     recentOverview?.userId===userId?recentOverview.value:null
   );
-  const [updatedAt,setUpdatedAt]=useState(recentOverview?.userId===userId?recentOverview.at:0);
+  const [fresh,setFresh]=useState(false);
+  const [limit,setLimit]=useState(20);
   const [loading,setLoading]=useState(!recentOverview||recentOverview.userId!==userId);
   const [error,setError]=useState("");
   const [activeBucket,setActiveBucket]=useState("all");
@@ -77,10 +79,9 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
       if(!next||!Array.isArray(next.buckets)||!Array.isArray(next.recent))
         throw new Error("استجابة التخزين ناقصة؛ جربي تاني.");
       const at=Date.now();
-      recentOverview={userId,value:next,at};
-      if(mounted.current){setOverview(next);setUpdatedAt(at);setError("");}
+      if(mounted.current){recentOverview={userId,value:next,at};setOverview(next);setFresh(true);setError("");}
     }catch(e){
-      if(mounted.current)setError(e instanceof Error?e.message:"مش قادرين نجيب بيانات التخزين.");
+      if(mounted.current){setFresh(false);setError(readableError(e));}
     }finally{
       busy.current=false;
       if(mounted.current)setLoading(false);
@@ -110,6 +111,8 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
     };
   },[refresh]);
 
+  useEffect(()=>{setLimit(20);},[activeBucket,search]);
+  useEffect(()=>{if(!preview)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setPreview(null);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[preview]);
   const files=useMemo(()=>(overview?.recent||[]).filter(file=>{
     if(activeBucket!=="all"&&file.bucket_id!==activeBucket)return false;
     if(!search.trim())return true;
@@ -123,6 +126,7 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
   const remainingPercent=Math.max(0,100-usedPercent);
 
   async function openFile(file:StorageFile,download=false){
+    if(opening)return;
     setOpening(file.bucket_id+"/"+file.name);setError("");
     try{
       const filename=shortName(file.name);
@@ -145,7 +149,7 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
         a.target="_blank";a.rel="noopener noreferrer";a.click();
       }
     }catch(e){
-      setError("مقدرناش نفتح الملف ده: "+(e instanceof Error?e.message:"صلاحية الملف مش متاحة."));
+      setError("مقدرناش نفتح الملف ده: "+readableError(e));
     }finally{setOpening(null);}
   }
 
@@ -173,7 +177,7 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
         </div>
       </div>
       {error&&<div className="storage-error" role="alert">{error}<button onClick={()=>void refresh()}>حاول تاني</button></div>}
-      {!overview&&<div className="storage-loading">بنحمّل بيانات التخزين من Supabase…</div>}
+      {!overview&&loading&&<div className="storage-loading" role="status">بنحمّل بيانات التخزين من Supabase…</div>}
       {overview&&<>
         <section className="storage-quota" aria-label="المساحة المستخدمة من إجمالي مساحة Supabase Free">
           <div className="storage-quota__headline">
@@ -203,13 +207,13 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
           <span><Cloud size={17}/> آخر رفع: <strong>{friendlyDate(overview.recent[0]?.created_at||null)}</strong></span>
         </div>
         <div className="storage-updated"><ShieldCheck size={16}/>
-          آخر تحديث للبيانات: {friendlyDate(overview.measured_at)} · {updatedAt?"مباشر من Supabase":"نسخة محفوظة مؤقتًا"}
+          آخر تحديث للبيانات: {friendlyDate(overview.measured_at)} · {fresh?"مباشر من Supabase":"نسخة محفوظة مؤقتًا"}
         </div>
-        <details className="storage-section storage-breakdown">
+        <details className="storage-section storage-breakdown" open>
           <summary><Database size={19}/> استهلاك كل قسم <small>عرض التفاصيل</small></summary>
           <div className="storage-buckets">
             {overview.buckets.map(bucket=><button key={bucket.id} type="button"
-              className={"storage-bucket"+(activeBucket===bucket.id?" chosen":"")}
+              aria-pressed={activeBucket===bucket.id} className={"storage-bucket"+(activeBucket===bucket.id?" chosen":"")}
               onClick={()=>setActiveBucket(activeBucket===bucket.id?"all":bucket.id)}>
               <div className="storage-bucket-head">
                 <span className="storage-bucket-icon">{bucket.id==="stc-history"?<Archive size={20}/>:<Database size={20}/>}</span>
@@ -224,9 +228,9 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
         </details>
         <section className="storage-section storage-files">
           <div className="storage-heading"><div><h2>آخر الملفات المرفوعة</h2>
-            <p>آخر {overview.recent.length} ملف من التخزين · دوسي على ملف لمعاينته أو تحميله، لو صلاحياته تسمح.</p>
+            <p>آخر {overview.recent.length} ملف من التخزين · البحث والتصفية في القائمة دي فقط.</p>
           </div><button type="button" className="storage-reset" onClick={()=>{setActiveBucket("all");setSearch("");}}>
-            كل الملفات</button></div>
+            إلغاء الفلاتر</button></div>
           <div className="storage-filters">
             <label className="storage-search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)}
               placeholder="دوري باسم الملف أو القسم…"/></label>
@@ -236,23 +240,24 @@ export default function StorageDashboard({userId,onBack,readOnly=false}:{
             </select>
           </div>
           <div className="storage-file-list">
-            {files.map(file=><article className="storage-file" key={file.bucket_id+"/"+file.name}>
+            {files.slice(0,limit).map(file=><article className="storage-file" key={file.bucket_id+"/"+file.name}>
               <div className="storage-file-icon"><FileIcon mime={file.mime_type} name={file.name}/></div>
               <div className="storage-file-details"><strong title={file.name} dir="auto">{shortName(file.name)}</strong>
                 <small>{bucketNames[file.bucket_id]||file.bucket_id} · {friendlyDate(file.created_at)}</small>
                 <span title={file.name} dir="ltr">{file.name}</span>
               </div>
               <div className="storage-file-size" dir="ltr">{formatSize(file.size_bytes)}</div>
-              <button type="button" className="storage-file-open" disabled={opening===file.bucket_id+"/"+file.name}
+              <button type="button" className="storage-file-open" disabled={!!opening}
                 onClick={()=>void openFile(file)}><ImageIcon size={16}/> فتح</button>
-              <button type="button" className="storage-file-download" disabled={opening===file.bucket_id+"/"+file.name}
+              <button type="button" className="storage-file-download" disabled={!!opening}
                 aria-label={"تحميل "+shortName(file.name)} onClick={()=>void openFile(file,true)}><Download size={18}/></button>
             </article>)}
             {!files.length&&<div className="storage-no-files">مفيش ملفات مطابقة للبحث ده.</div>}
+            {files.length>limit&&<button type="button" className="storage-reset storage-more" onClick={()=>setLimit(n=>n+20)}>عرض المزيد</button>}
           </div>
         </section>
         <details className="storage-caveat"><summary><ShieldCheck size={16}/> عن الأرقام والصلاحيات</summary><p>
-          الأرقام هنا لحجم الملفات الموجودة دلوقتي، وبتتحدث تلقائيًا كل 10 ثواني لما الصفحة مفتوحة.
+          الأرقام هنا لحجم الملفات الموجودة دلوقتي، وبتتحدث تلقائيًا كل 30 ثانية لما الصفحة مفتوحة.
           <strong> دي مش حصة الباقة ولا حساب فاتورة Supabase الشهرية،</strong> لأن الفوترة بتتأثر بالحجم عبر الوقت.
           الملفات الخاصة متاحة لناردين وللحسابات المصرح لها بعرض التخزين فقط، وأي فتح بيستخدم رابط مؤقت.
         </p></details>
