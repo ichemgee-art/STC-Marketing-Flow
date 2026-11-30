@@ -673,9 +673,9 @@ export default function SimpleWorkspace(){
   </main>;
   if(!member||member.id!==session.user.id)return <div className="easy-loading">{err?<><p role="alert">{err}</p><button className="easy-btn easy-btn--light" onClick={()=>void refresh()}>حاول تاني</button><button className="easy-btn easy-btn--light" onClick={()=>void logout()}>خروج</button></>:"بنحمّل مساحة شغلك…"}</div>;
   if(manager&&weeklyView)return <WeeklyReports key={member.id} member={member} onBack={returnToTasks}/>;
-  if(member&&sharedTeam&&storageView)return <TeamFiles key={member.id} onBack={returnToTasks}/>;
-  if(member&&canOpenStorage&&storageView)return <StorageDashboard userId={member.id}
+  if(member&&(manager||storageAccess)&&storageView)return <StorageDashboard key={member.id} userId={member.id}
     readOnly={!manager} onBack={returnToTasks}/>;
+  if(member&&sharedTeam&&storageView)return <TeamFiles key={member.id} onBack={returnToTasks}/>;
   if(member&&((manager&&mediaView)||assignedMedia))return <MediaBuyerWorkspace
     key={member.id+"-media"} member={member}
     onBack={()=>{if(manager)returnToTasks();else void logout();}}/>;
