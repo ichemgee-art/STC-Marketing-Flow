@@ -15,6 +15,7 @@ import {seoMetricLabel} from "@/lib/seo-metric-labels";
 import { notifySound, unlockSound, setNoticeCount, type SoundKind } from "@/lib/notification-sound";
 import { readableError, createRefreshScheduler } from "@/lib/workspace-quality";
 import {loadPages} from "@/lib/load-pages";
+import {groupTasksByDate, taskDayLabel} from "@/lib/task-date-groups";
 import { confirmInCurrentLanguage } from "./app-language-provider";
 import { clearFlowLocation, getFlowLocation, setFlowLocation } from "@/lib/flow-location";
 import type { Task, Member, Notice, Attachment, Comment } from "@/lib/domain";
@@ -33,7 +34,7 @@ const filterOptions:{id:FlowFilter;label:string}[]=[
 ];
 const cairoDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const stage = (s: Task["status"]) => ({
-  todo:"لسه متبدأتش",in_progress:"شغال عليها",tomorrow:"هتتعمل بكرة",
+  todo:"لم يبدأ",in_progress:"شغال عليها",tomorrow:"هتتعمل بكرة",
   waiting_review:"مستنية المراجعة",changes_requested:"مطلوب تعديلات",approved:"تم الاعتماد"
 }[s]);
 const date = (d: string|null) => d ? new Date(d+"T12:00:00Z").toLocaleDateString("ar-EG",{day:"numeric",month:"short",year:"numeric"}) : "من غير ميعاد";
@@ -550,6 +551,7 @@ export default function SimpleWorkspace(){
   const visible=scoped.filter(t=>matches(t,flowFilter));
   if(!manager)visible.sort((a,b)=>priorityOf(a)-priorityOf(b)||
     (a.due_date||"9999").localeCompare(b.due_date||"9999"));
+  const taskGroups=groupTasksByDate(visible,taskLimit);
   const unread=notices.filter(n=>!n.read_at).length;
   useEffect(()=>{setNoticeCount("tasks",unread);return()=>setNoticeCount("tasks",0);},[unread]);
   const reviewCount=reviewTasks.length+seoReviews.length+mediaPending;
@@ -778,7 +780,13 @@ export default function SimpleWorkspace(){
         {filterOptions.map(f=><button key={f.id} type="button" className={flowFilter===f.id?"active":""}
           aria-pressed={flowFilter===f.id} onClick={()=>changeFilter(f.id)}>{f.label}{(f.id==="all"||scoped.some(t=>matches(t,f.id)))&&<small>{scoped.filter(t=>matches(t,f.id)).length}</small>}</button>)}
       </nav>
-      <div className="easy-grid">{visible.slice(0,taskLimit).map(task=><Tile key={task.id} task={task} manager={!!manager} sharedTeam={sharedTeam} who={people.find(p=>p.id===task.assignee_id)?.display_name} open={()=>openTask(task)}/>)}</div>
+      {!!taskGroups.length&&<div className="easy-task-groups">
+        <p className="easy-group-caption">التاسكات مرتبة حسب موعد التسليم</p>
+        {taskGroups.map(group=>{const relative=taskDayLabel(group.date,today);return <section key={group.date??"undated"} className={"easy-date-group"+(group.date===today?" is-today":"")}>
+          <header className="easy-date-heading"><div className="easy-date-icon"><CalendarDays size={20}/></div><div className="easy-date-text">{relative&&<h3>{relative}</h3>}{group.date&&<span className="easy-date-value"><bdi>{group.date.split("-").reverse().join("/")}</bdi></span>}</div><span className="easy-date-count"><b>{group.total}</b> <span>تاسكات</span></span></header>
+          <div className="easy-grid">{group.tasks.map(task=><Tile key={task.id} task={task} manager={!!manager} sharedTeam={sharedTeam} who={people.find(p=>p.id===task.assignee_id)?.display_name} open={()=>openTask(task)}/>)}</div>
+        </section>;})}
+      </div>}
       {visible.length>taskLimit&&<button className="stc-show-more" type="button" onClick={()=>setTaskLimit(n=>n+24)}>عرض المزيد ({visible.length-taskLimit})</button>}
       {!visible.length&&<div className="easy-empty"><ListTodo size={34}/><h3>{flowFilter!=="all"?"مفيش تاسكات في الحالة دي":reviewOnly?"مفيش تاسكات مستنية مراجعتك":manager?"لسه مفيش تاسكات هنا":"لسه مفيش تاسكات عندك"}</h3><p>{flowFilter!=="all"?"اختار حالة تانية أو اعرض الكل.":reviewOnly?"كل التسليمات متراجعة دلوقتي.":manager?"ابعتِ تاسك جديد وهيظهر هنا.":"أول ما ناردين تبعتلك تاسك هتلاقيه هنا."}</p></div>}
       </section>}

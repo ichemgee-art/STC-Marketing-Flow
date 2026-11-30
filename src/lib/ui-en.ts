@@ -15,7 +15,7 @@ const EN_ENTRIES: [string,string][] = [
   ["من التيم","Team member"],["من غير ميعاد","No due date"],["الميعاد","Due date"],
   ["أولوية","Priority"],["الأولوية","Priority"],["عادية","Normal"],
   ["مش مستعجلة","Normal priority"],["مستعجلة","Urgent"],
-  ["لسه متبدأتش","To do"],["للتنفيذ","To do"],["قيد التنفيذ","In progress"],
+  ["لسه متبدأتش","To do"],["لم يبدأ","Not started"],["النهارده (اليوم)","Today"],["امبارح (أمس)","Yesterday"],["بكرة (غدًا)","Tomorrow"],["التاسكات مرتبة حسب موعد التسليم","Tasks grouped by due date"],["تاسكات بدون موعد تسليم","Tasks without a due date"],["للتنفيذ","To do"],["قيد التنفيذ","In progress"],
   ["شغال عليها","In progress"],["شغالين عليها","In progress"],
   ["هتتعمل بكرة","Scheduled for tomorrow"],["غدًا","Tomorrow"],
   ["مستنية المراجعة","Waiting for review"],["مستني مراجعة","Awaiting review"],

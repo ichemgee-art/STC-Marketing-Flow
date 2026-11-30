@@ -1,0 +1,6 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {groupTasksByDate,taskDayLabel} from "../src/lib/task-date-groups";
+const tasks=[{id:"old",due_date:"2026-11-29"},{id:"first",due_date:"2026-11-30"},{id:"undated",due_date:null},{id:"second",due_date:"2026-11-30"}];
+test("tasks grouped newest date first, preserving same-day order and undated tasks",()=>{const result=groupTasksByDate(tasks);assert.deepEqual(result.map(g=>[g.date,g.total,g.tasks.map(t=>t.id)]),[["2026-11-30",2,["first","second"]],["2026-11-29",1,["old"]],[null,1,["undated"]]]);assert.equal(tasks[0].id,"old");});
+test("pagination keeps day order and accurate counts",()=>{const groups=groupTasksByDate(tasks,1);assert.equal(groups.length,1);assert.equal(groups[0].total,2);assert.deepEqual(groups[0].tasks.map(t=>t.id),["first"]);assert.deepEqual(groupTasksByDate([],24),[]);});
+test("day labels handle month transitions",()=>{assert.equal(taskDayLabel("2026-11-30","2026-12-01"),"امبارح (أمس)");assert.equal(taskDayLabel("2026-12-01","2026-12-01"),"النهارده (اليوم)");assert.equal(taskDayLabel("2026-12-02","2026-12-01"),"بكرة (غدًا)");assert.equal(taskDayLabel(null,"2026-12-01"),"تاسكات بدون موعد تسليم");});
