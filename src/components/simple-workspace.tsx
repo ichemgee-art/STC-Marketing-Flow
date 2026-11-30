@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BrandLockup from "./brand-lockup";
 import DepartmentNotices from "./department-notices";
+import ManagerOverview from "./manager-overview";
 import type { Session } from "@supabase/supabase-js";
 import { Bell, Check, CheckCheck, CheckCircle2, ChevronLeft, Clock3, FileUp, LogOut, MessageCircle, Pencil, Plus, Send, Trash2, X, CalendarDays, UserRound, AlertCircle, ListTodo, HardDrive, Sparkles, Filter, History, Megaphone } from "lucide-react";
 import { supabase, configured } from "@/lib/supabase";
@@ -352,6 +353,8 @@ export default function SimpleWorkspace(){
   const [seoPending,setSeoPending]=useState<Record<string,number>>({});
   const [seoReviews,setSeoReviews]=useState<SeoReview[]>([]);
   const [flowFilter,setFlowFilter]=useState<FlowFilter>("all");
+  const [taskSearch,setTaskSearch]=useState("");
+  const [queueError,setQueueError]=useState("");
   const [managerSection,setManagerSection]=useState<"content"|"seo"|"media">("content");
   const [tab,setCurrentTab]=useState("all"),[reviewOnly,setReviewOnly]=useState(false);
   const [selected,setSelected]=useState<Task|null>(null),[creating,setCreating]=useState(false);
@@ -396,6 +399,7 @@ export default function SimpleWorkspace(){
       setSeoPending({});setSeoReviews([]);setMediaPending(0);setFlowFilter("all");setReviewExpanded(false);setShowNotices(false);setTaskLimit(24);
       pendingTaskId.current=null;setSelected(null);return;
     }
+    setMember(null);setSelected(null);setCreating(false);setShowNotices(false);setTaskSearch("");setQueueError("");setSeoPending({});setSeoReviews([]);setMediaPending(0);setManagerSection("content");
     const prev=cache.get(userId);
     if(prev && Date.now()-prev.updatedAt<TASK_CACHE_TTL_MS){
       setTasks(prev.tasks);setTeam(prev.team);setNotices(prev.notices);
@@ -425,7 +429,7 @@ export default function SimpleWorkspace(){
     const [t,p,n,sp,mp,storagePerm]=await Promise.all([
       loadPages((a,b)=>supabase.from("stc_tasks").select("*").is("deleted_at",null).order("updated_at",{ascending:false}).order("id").range(a,b)),
       supabase.from("stc_members").select("*").eq("active",true),
-      loadPages((a,b)=>supabase.from("stc_notifications").select("*").order("created_at",{ascending:false}).order("id").range(a,b)),
+      loadPages((a,b)=>supabase.from("stc_notifications").select("*").eq("recipient_id",userId).order("created_at",{ascending:false}).order("id").range(a,b)),
       supabase.from("stc_seo_profiles").select("id,slug,member_id,display_name,brand"),
       supabase.from("stc_media_profiles").select("id,slug,member_id,display_name"),
       supabase.rpc("stc_can_view_storage"),
@@ -451,9 +455,10 @@ export default function SimpleWorkspace(){
     setErr("");
     if(m.data.role==="manager"){
       const [pending,mediaQueue]=await Promise.all([
-        supabase.from("stc_seo_metrics").select("id,profile_id,metric_key,month_key,before_value,after_value,status").eq("status","pending_review"),
-        supabase.from("stc_media_submissions").select("id,stc_media_briefs!inner(id,deleted_at)").eq("status","pending_review").is("stc_media_briefs.deleted_at",null),
+        loadPages<SeoReview>((a,b)=>supabase.from("stc_seo_metrics").select("id,profile_id,metric_key,month_key,before_value,after_value,status").eq("status","pending_review").order("id").range(a,b)),
+        loadPages((a,b)=>supabase.from("stc_media_submissions").select("id,stc_media_briefs!inner(id,deleted_at)").eq("status","pending_review").is("stc_media_briefs.deleted_at",null).order("id").range(a,b)),
       ]);
+      if(activeUser.current===userId&&serial===refreshSerial.current)setQueueError(pending.error?.message||mediaQueue.error?.message||"");
       if(activeUser.current===userId&&serial===refreshSerial.current&&!mediaQueue.error)
         setMediaPending(mediaQueue.data?.length||0);
       if(activeUser.current===userId&&serial===refreshSerial.current&&!pending.error){
@@ -482,6 +487,7 @@ export default function SimpleWorkspace(){
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"stc_notifications"},scheduled.request)
       .on("postgres_changes",{event:"DELETE",schema:"public",table:"stc_notifications"},scheduled.request)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"stc_notifications"},payload=>{
+        if(activeUser.current!==userId||payload.new.recipient_id!==userId)return;
         const n=payload.new as Notice;
         if(n.kind==="deleted"){scheduled.request();return;}
         const sound:SoundKind|undefined=n.kind==="assigned"||n.kind==="reassigned"||n.kind==="changes_requested"?"assigned":n.kind==="waiting_review"?"review":n.kind==="approved"?"approved":undefined;
@@ -548,14 +554,15 @@ export default function SimpleWorkspace(){
     t.priority==="high"&&t.status!=="approved"?2:
     t.status==="in_progress"?3:t.status==="todo"?4:t.status==="tomorrow"?5:
     t.status==="waiting_review"?6:7;
-  const visible=scoped.filter(t=>matches(t,flowFilter));
+  const query=taskSearch.trim().toLocaleLowerCase();
+  const visible=scoped.filter(t=>matches(t,flowFilter)&&(!query||[t.title,t.description,people.find(p=>p.id===t.assignee_id)?.display_name].some(v=>v?.toLocaleLowerCase().includes(query))));
   if(!manager)visible.sort((a,b)=>priorityOf(a)-priorityOf(b)||
     (a.due_date||"9999").localeCompare(b.due_date||"9999"));
   const taskGroups=groupTasksByDate(visible,taskLimit);
   const unread=notices.filter(n=>!n.read_at).length;
   useEffect(()=>{setNoticeCount("tasks",unread);return()=>setNoticeCount("tasks",0);},[unread]);
   const reviewCount=reviewTasks.length+seoReviews.length+mediaPending;
-  useEffect(()=>{setTaskLimit(24);},[userId,tab,flowFilter,reviewOnly]);
+  useEffect(()=>{setTaskLimit(24);},[userId,tab,flowFilter,reviewOnly,taskSearch]);
   const seoReviewCount=Object.values(seoPending).reduce((sum,n)=>sum+n,0);
   useEffect(()=>{
     if(!userId)return;
@@ -622,7 +629,7 @@ export default function SimpleWorkspace(){
     if(id)cache.delete(id);setMember(null);setTasks([]);setTeam([]);setNotices([]);
   }
   async function clickNotice(n:Notice){
-    const r=await supabase.from("stc_notifications").update({read_at:new Date().toISOString()}).eq("id",n.id);
+    const r=await supabase.from("stc_notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",userId!).eq("id",n.id);
     if(r.error){setErr(r.error.message);showToast(r.error.message,"error");return;}
     const task=tasks.find(x=>x.id===n.task_id);
     if(task){openTask(task);setShowNotices(false);}
@@ -693,6 +700,8 @@ export default function SimpleWorkspace(){
       </section>
       {err&&<div className="easy-error" role="alert">{err}<button onClick={()=>void refresh()}>جرّب تاني</button></div>}
       {manager&&<>
+        <ManagerOverview key={member.id} tasks={tasks} today={today} profiles={seoPeople} onFilter={f=>{selectManagerSection("content");choose("all");changeFilter(f);setTaskSearch("");}} onSeo={enterSeo} onMedia={enterMedia}/>
+        {queueError&&<p className="easy-error" role="alert">تعذر تحديث قائمة المراجعات. <button type="button" onClick={()=>void refresh()}>جرّب تاني</button></p>}
         <details className="flow-review-inbox"><summary>الحسابات المتصلة الآن</summary><p>آخر اتصال خلال 90 ثانية — حالة تقريبية للحساب، مش للشخص داخل Team.</p>{team.filter(p=>p.role==="manager"||p.shared_team||seoPeople.some(x=>x.member_id===p.id)||mediaPeople.some(x=>x.member_id===p.id)).map(p=><div key={p.id} className="flow-history-item"><b>{p.display_name}</b><small>{presence[p.id]&&Date.now()-Date.parse(presence[p.id])<90000?"متصل":"غير متصل"}</small></div>)}</details>
         <section className="flow-review-inbox">
           <div className="flow-inbox-title"><div><h2><CheckCircle2 size={19}/> المراجعات <span className="stc-review-count">{reviewCount}</span></h2><p>{reviewCount?"تسليمات محتاجة قرار منك":"كل التسليمات متراجعة"}</p></div>
@@ -776,6 +785,7 @@ export default function SimpleWorkspace(){
 
         {(manager||sharedTeam)&&tab!=="all"&&people.some(p=>p.id===tab)&&<MonthlyReports key={tab} department="content" member={member} people={people.filter(p=>p.id===tab).map(p=>({id:p.id,name:p.display_name}))} scopeLabel="تقرير الموظف"/>}
       </div>
+      <div className="flow-search"><label><span>بحث في التاسكات</span><input type="search" value={taskSearch} onChange={e=>setTaskSearch(e.target.value)} placeholder="اسم التاسك أو الوصف أو الموظف"/></label>{taskSearch&&<button type="button" className="easy-btn easy-btn--light" onClick={()=>setTaskSearch("")}>مسح البحث</button>}</div>
       <nav className="flow-filters" aria-label="فلترة التاسكات حسب الحالة"><Filter size={17}/>
         {filterOptions.map(f=><button key={f.id} type="button" className={flowFilter===f.id?"active":""}
           aria-pressed={flowFilter===f.id} onClick={()=>changeFilter(f.id)}>{f.label}{(f.id==="all"||scoped.some(t=>matches(t,f.id)))&&<small>{scoped.filter(t=>matches(t,f.id)).length}</small>}</button>)}
@@ -788,14 +798,14 @@ export default function SimpleWorkspace(){
         </section>;})}
       </div>}
       {visible.length>taskLimit&&<button className="stc-show-more" type="button" onClick={()=>setTaskLimit(n=>n+24)}>عرض المزيد ({visible.length-taskLimit})</button>}
-      {!visible.length&&<div className="easy-empty"><ListTodo size={34}/><h3>{flowFilter!=="all"?"مفيش تاسكات في الحالة دي":reviewOnly?"مفيش تاسكات مستنية مراجعتك":manager?"لسه مفيش تاسكات هنا":"لسه مفيش تاسكات عندك"}</h3><p>{flowFilter!=="all"?"اختار حالة تانية أو اعرض الكل.":reviewOnly?"كل التسليمات متراجعة دلوقتي.":manager?"ابعتِ تاسك جديد وهيظهر هنا.":"أول ما ناردين تبعتلك تاسك هتلاقيه هنا."}</p></div>}
+      {!visible.length&&<div className="easy-empty"><ListTodo size={34}/><h3>{query?"مفيش نتائج للبحث":flowFilter!=="all"?"مفيش تاسكات في الحالة دي":reviewOnly?"مفيش تاسكات مستنية مراجعتك":manager?"لسه مفيش تاسكات هنا":"لسه مفيش تاسكات عندك"}</h3><p>{query?"جرّب كلمة بحث تانية.":flowFilter!=="all"?"اختار حالة تانية أو اعرض الكل.":reviewOnly?"كل التسليمات متراجعة دلوقتي.":manager?"ابعتِ تاسك جديد وهيظهر هنا.":"أول ما ناردين تبعتلك تاسك هتلاقيه هنا."}</p></div>}
       </section>}
     </main>
     {showNotices&&<aside ref={noticeRef} id="stc-notices-panel" aria-label="الإشعارات" className="easy-notifications"><div className="easy-notification-top"><strong>الإشعارات {unread>0?"("+unread+" جديد)":""}</strong><button className="easy-icon" aria-label="إغلاق الإشعارات" onClick={()=>{setShowNotices(false);bellRef.current?.focus();}}><X size={18}/></button></div>
       {!notices.length&&<p>مفيش إشعارات لسه.</p>}
       {notices.slice(0,noticeLimit).map(n=><button key={n.id} className={"easy-notification "+(!n.read_at?"unread":"")} onClick={()=>void clickNotice(n)}><b>{n.kind==="waiting_review"?"تاسك مستني مراجعتك":n.kind==="approved"?"تم الاعتماد":n.kind==="changes_requested"?"مطلوب تعديل":n.kind==="deleted"?"التاسك اتمسح":n.kind==="updated"?"التاسك اتعدل":"تحديث جديد"}</b><span>{n.actor_name?n.actor_name+" · ":""}{n.task_title||tasks.find(t=>t.id===n.task_id)?.title||"تاسك"}</span><small>{new Date(n.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</small></button>)}
       {notices.length>noticeLimit&&<button className="easy-read-all" onClick={()=>setNoticeLimit(n=>n+40)}>عرض المزيد</button>}
-      {unread>0&&<button className="easy-read-all" onClick={()=>void(async()=>{const r=await supabase.from("stc_notifications").update({read_at:new Date().toISOString()}).is("read_at",null);if(r.error)setErr(r.error.message);else await refresh();})()}><CheckCheck size={17}/> علّمي الكل مقروء</button>}
+      {unread>0&&<button className="easy-read-all" onClick={()=>void(async()=>{const r=await supabase.from("stc_notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",member.id).is("read_at",null);if(r.error)setErr(r.error.message);else await refresh();})()}><CheckCheck size={17}/> علّمي الكل مقروء</button>}
     </aside>}
     {selected&&member&&<TaskDialog key={selected.id} task={selected} member={member} team={team} close={closeTask} refresh={refresh} notify={announce}/>}
     {creating&&member&&<CreateDialog people={people} initial={tab} memberId={member.id} close={()=>setCreating(false)} refresh={refresh} notify={announce}/>}
