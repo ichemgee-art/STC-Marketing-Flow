@@ -11,7 +11,7 @@ export default function DepartmentNotices({memberId,onOpen}:{memberId:string;onO
  const [rows,setRows]=useState<DeptNotice[]>([]),[open,setOpen]=useState(false),[error,setError]=useState(""),[limit,setLimit]=useState(30);
  const serial=useRef(0),seen=useRef<Set<string>|null>(null);
  const refresh=useCallback(async()=>{
-  const n=++serial.current;const r=await loadPages<DeptNotice>((a,b)=>supabase.from("stc_department_notices").select("*").order("created_at",{ascending:false}).order("id").range(a,b));
+  const n=++serial.current;const r=await loadPages<DeptNotice>((a,b)=>supabase.from("stc_department_notices").select("*").eq("recipient_id",memberId).order("created_at",{ascending:false}).order("id").range(a,b));
   if(n!==serial.current)return;if(r.error){setError(r.error.message);return;}
   const prior=seen.current;
   if(prior){for(const row of r.data.filter(x=>!x.read_at&&!prior.has(x.id)).slice(0,3)){notifySound(memberId,row.kind==="approved"?"approved":row.kind==="waiting_review"?"review":"assigned",row.id,row.created_at);}}
@@ -26,7 +26,7 @@ export default function DepartmentNotices({memberId,onOpen}:{memberId:string;onO
  const unread=rows.filter(x=>!x.read_at).length;
  useEffect(()=>{setNoticeCount("departments",unread);return()=>setNoticeCount("departments",0);},[unread]);
  async function mark(row?:DeptNotice){
-  try{let q=supabase.from("stc_department_notices").update({read_at:new Date().toISOString()}).is("read_at",null);if(row)q=q.eq("id",row.id);const r=await q;if(r.error)throw r.error;await refresh();if(row&&onOpen){setOpen(false);onOpen(row);}}catch(e){setError(readableError(e));}
+  try{let q=supabase.from("stc_department_notices").update({read_at:new Date().toISOString()}).eq("recipient_id",memberId).is("read_at",null);if(row)q=q.eq("id",row.id);const r=await q;if(r.error)throw r.error;await refresh();if(row&&onOpen){setOpen(false);onOpen(row);}}catch(e){setError(readableError(e));}
  }
  return <div className="stc-department-notices" dir="rtl"><button type="button" className="easy-btn easy-btn--light" aria-expanded={open} onClick={()=>{void unlockSound();setOpen(v=>!v);void refresh();}}><Bell size={17}/> تنبيهات الأقسام {unread>0&&<b>({unread})</b>}</button>
  {open&&<section className="stc-department-notice-panel"><div className="easy-notification-top"><strong>تنبيهات SEO والإعلانات</strong><button className="easy-icon" aria-label="إغلاق الإشعارات" onClick={()=>setOpen(false)}><X size={18}/></button></div>
