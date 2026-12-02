@@ -5,8 +5,9 @@
  * Location is scoped to the signed-in Supabase user ID in localStorage.
  * A URL can be bookmarked/refreshed, with permissions checked separately.
  */
+export type FlowView="home"|"tasks"|"seo"|"storage"|"media"|"weekly"|"analytics"|"alerts"|"reviews"|"accounts"|"reports";
 export type FlowLocation = {
-  view:"tasks"|"seo"|"storage"|"media"|"weekly";
+  view:FlowView;
   person?:string;
   section?:"targets"|"metrics"|"daily"|"evidence"|"archive";
   month?:string;
@@ -14,13 +15,14 @@ export type FlowLocation = {
   review?:boolean;
   task?:string;
 };
+export const supportsTaskDialog=(view:FlowView)=>["home","tasks","analytics","alerts","reviews","accounts","reports"].includes(view);
 const NAV_KEY="stc:location:v4:";
 const params=["flow","person","section","month","tab","review","task"] as const;
 const validSlug=(s:string|null):s is string=>!!s&&s.length<=128&&/^[a-z0-9_-]+$/i.test(s);
 const validMonth=(s:string|null):s is string=>!!s&&/^\d{4}-(0[1-9]|1[0-2])$/.test(s);
-function parse(search:URLSearchParams):FlowLocation {
+export function parseFlowLocation(search:URLSearchParams):FlowLocation {
   const v=search.get("flow");
-  const view:FlowLocation["view"]=v==="seo"||v==="storage"||v==="media"||v==="weekly"?v:"tasks";
+  const view:FlowView=v&&["home","tasks","seo","storage","media","weekly","analytics","alerts","reviews","accounts","reports"].includes(v)?v as FlowView:"home";
   const location:FlowLocation={view};
   if(view==="seo"){
     const person=search.get("person"),section=search.get("section"),month=search.get("month");
@@ -29,22 +31,23 @@ function parse(search:URLSearchParams):FlowLocation {
        section==="evidence"||section==="archive")location.section=section;
     if(validMonth(month))location.month=month;
   }else if(view==="tasks"){
-    const tab=search.get("tab"),task=search.get("task");
+    const tab=search.get("tab");
     if(validSlug(tab))location.tab=tab;
-    if(validSlug(task))location.task=task;
     if(search.get("review")==="1")location.review=true;
   }
+  const task=search.get("task");
+  if(supportsTaskDialog(view)&&validSlug(task))location.task=task;
   return location;
 }
 export function getFlowLocation(userId:string):FlowLocation {
-  if(typeof window==="undefined")return {view:"tasks"};
+  if(typeof window==="undefined")return {view:"home"};
   const url=new URL(window.location.href);
-  if(url.searchParams.has("flow"))return parse(url.searchParams);
+  if(url.searchParams.has("flow"))return parseFlowLocation(url.searchParams);
   try{
     const saved=localStorage.getItem(NAV_KEY+userId);
-    if(saved)return parse(new URLSearchParams(saved));
+    if(saved)return parseFlowLocation(new URLSearchParams(saved));
   }catch{}
-  return {view:"tasks"};
+  return {view:"home"};
 }
 export function setFlowLocation(userId:string,location:FlowLocation,action:"replace"|"push"="replace"){
   if(typeof window==="undefined"||!userId)return;
@@ -58,8 +61,8 @@ export function setFlowLocation(userId:string,location:FlowLocation,action:"repl
   }else if(location.view==="tasks"){
     if(location.tab&&location.tab!=="all")url.searchParams.set("tab",location.tab);
     if(location.review)url.searchParams.set("review","1");
-    if(location.task)url.searchParams.set("task",location.task);
   }
+  if(supportsTaskDialog(location.view)&&location.task)url.searchParams.set("task",location.task);
   const destination=url.pathname+url.search+url.hash;
   if(action==="push")window.history.pushState({...window.history.state,stcLocation:true},"",destination);
   else window.history.replaceState({...window.history.state,stcLocation:true},"",destination);

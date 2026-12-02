@@ -12,7 +12,7 @@ import {cats} from "@/lib/weekly-report";
 import "./performance-analytics.css";
 type Person={id:string;display_name:string;brand?:string};
 type Mode="content"|"seo"|"media";
-type Props={member:Member;mode:Mode|"manager";tasks?:Task[];people?:Person[];profiles?:Person[];mediaProfiles?:Person[];profileId?:string;initialMonth?:string};
+type Props={member:Member;mode:Mode|"manager";tasks?:Task[];people?:Person[];profiles?:Person[];mediaProfiles?:Person[];profileId?:string;initialMonth?:string;defaultOpen?:boolean};
 type Data={events:AnalyticsEvent[];targets:SeoTarget[];progress:SeoProgress[];hours:SeoHour[];metrics:SeoMetric[];briefs:MediaBrief[];reports:MediaReport[];at:string};
 const empty=():Data=>({events:[],targets:[],progress:[],hours:[],metrics:[],briefs:[],reports:[],at:""});
 const fmt=(v:number)=>v.toLocaleString("en-US",{maximumFractionDigits:2});
@@ -20,9 +20,9 @@ const hours=(n:number)=>Math.floor(n/60)+":"+String(n%60).padStart(2,"0");
 const rate=(n:number,d:number)=>ratio(n,d)===null?"—":ratio(n,d)+"%";
 function Metric({label,value,detail,previous}:{label:string;value:string|number;detail?:string;previous?:string|number}){return <article className="pa-metric"><span>{label}</span><strong dir="ltr">{value}</strong><small className="pa-metric-detail">{detail||""}</small>{previous!==undefined&&<small className="pa-previous">الفترة السابقة: <bdi>{previous}</bdi></small>}</article>;}
 function Bars({title,rows}:{title:string;rows:{name:string;value:number;other?:number}[]}){const max=Math.max(1,...rows.flatMap(r=>[r.value,r.other||0]));return <section className="pa-chart"><h4>{title}</h4>{!rows.length?<p>لا توجد بيانات كافية</p>:rows.map((r,i)=><div className="pa-bar-row" key={r.name+":"+i}><span>{r.name}</span><div className="pa-bars"><div><i style={{width:r.value/max*100+"%"}}/></div>{r.other!==undefined&&<div><i className="gold" style={{width:r.other/max*100+"%"}}/></div>}</div><bdi>{fmt(r.value)}{r.other!==undefined?" / "+fmt(r.other):""}</bdi></div>)}</section>;}
-export default function PerformanceAnalytics({member,mode,tasks=[],people=[],profiles=[],mediaProfiles=[],profileId,initialMonth}:Props){
+export default function PerformanceAnalytics({member,mode,tasks=[],people=[],profiles=[],mediaProfiles=[],profileId,initialMonth,defaultOpen=false}:Props){
  const current=companyMonthKey(cairoDate(new Date().toISOString()));
- const [month,setMonth]=useState(initialMonth||current),[section,setSection]=useState<Mode>(mode==="manager"?"content":mode),[scope,setScope]=useState(profileId||"all"),[open,setOpen]=useState(false),[revision,setRevision]=useState(0);
+ const [month,setMonth]=useState(initialMonth||current),[section,setSection]=useState<Mode>(mode==="manager"?"content":mode),[scope,setScope]=useState(profileId||"all"),[open,setOpen]=useState(defaultOpen),[revision,setRevision]=useState(0);
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
  const prior=previousCompanyMonth(month),range=companyMonthRange(month),priorRange=companyMonthRange(prior);
  const options=section==="content"?people:section==="seo"?profiles:mediaProfiles;
