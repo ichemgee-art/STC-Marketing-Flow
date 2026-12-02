@@ -5,8 +5,11 @@ export function clockParts(minutes:number){
 export function formatReportClock(minutes:number,lang:"ar"|"en"="ar"){
  const c=clockParts(minutes);return c.hour+":"+c.minute+" "+(lang==="ar"?c.period:c.ampm);
 }
+export function formatReportEndClock(minutes:number,lang:"ar"|"en"="ar"){
+ return formatReportClock(minutes,lang)+(minutes>=1440?(lang==="ar"?" (اليوم التالي)":" (next day)"):"");
+}
 export function formatReportRange(from:number,to:number,lang:"ar"|"en"="ar"){
- return lang==="ar"?"من "+formatReportClock(from)+" إلى "+formatReportClock(to):"From "+formatReportClock(from,"en")+" to "+formatReportClock(to,"en");
+ return lang==="ar"?"من "+formatReportClock(from)+" إلى "+formatReportEndClock(to):"From "+formatReportClock(from,"en")+" to "+formatReportEndClock(to,"en");
 }
 export function formatCairoStamp(value:string){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(value));

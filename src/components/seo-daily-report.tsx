@@ -3,13 +3,13 @@
 import { useMemo, useState, useRef } from "react";
 import { CalendarDays, Clock3, Plus, Trash2, Pencil, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import {companyMonthRange,inCompanyMonth,companyDefaultDay} from "@/lib/report-period";
+import {companyMonthRange,inCompanyMonth,companyDefaultDay,addDays} from "@/lib/report-period";
 import MonthlyReports from "./monthly-reports";
 import {clockParts,timeInputValue} from "@/lib/report-clock";
 import { confirmInCurrentLanguage } from "./app-language-provider";
 import type { Member } from "@/lib/domain";
 import {readableError} from "@/lib/workspace-quality";
-import {validWorkPeriod,overlapsWorkPeriod,minutesInput,periodEndMinutes} from "@/lib/seo-hours";
+import {validWorkPeriod,overlapsDatedWorkPeriod,minutesInput,periodEndMinutes} from "@/lib/seo-hours";
 
 export type SeoHours = {
   id: string; profile_id: string; work_date: string; start_minutes: number;
@@ -59,17 +59,19 @@ export default function SeoDailyReport({
   const rows=monthEntries.filter(e=>e.work_date===date).sort((a,b)=>a.start_minutes-b.start_minutes);
   const duration=rows.reduce((n,r)=>n+r.end_minutes-r.start_minutes,0);
   const monthDuration=monthEntries.reduce((n,r)=>n+r.end_minutes-r.start_minutes,0);
+  const draftFrom=asMinutes(start),draftTo=periodEndMinutes(end,draftFrom);
+  const editFrom=editing?asMinutes(editing.start):0,editTo=editing?periodEndMinutes(editing.end,editFrom):0;
   async function submitHours() {
     if(manager||lock.current||editing)return;
     if(!monthKey||!inCompanyMonth(date,monthKey)){onError("اختار يوم جوه الشهر اللي فاتحه.");return;}
-    const from=asMinutes(start),to=periodEndMinutes(end);
+    const from=asMinutes(start),to=periodEndMinutes(end,from);
     if(!validWorkPeriod(from,to)){
       onError("اتأكد من مواعيد البداية والنهاية.");return;
     }
     if(!activity.trim()||activity.trim().length<2||activity.trim().length>3000){
       onError("اكتب باختصار اشتغلت على إيه خلال الفترة دي.");return;
     }
-    if(overlapsWorkPeriod(rows,from,to)){
+    if(overlapsDatedWorkPeriod(entries.filter(e=>e.profile_id===profileId),date,from,to)){
       onError("الساعات دي متداخلة مع فترة انت سجلتها قبل كده.");return;
     }
     lock.current=true;setSaving(true);
@@ -92,9 +94,9 @@ export default function SeoDailyReport({
     const draft=editing;
     const row=rows.find(r=>r.id===draft.id&&r.created_by===member.id);
     if(!row||draft.date!==date||!inCompanyMonth(date,monthKey)){onError("الفترة مش متاحة للتعديل.");return;}
-    const from=asMinutes(draft.start),to=periodEndMinutes(draft.end);
+    const from=asMinutes(draft.start),to=periodEndMinutes(draft.end,from);
     if(!validWorkPeriod(from,to)){onError("اتأكد من مواعيد البداية والنهاية.");return;}
-    if(overlapsWorkPeriod(rows,from,to,draft.id)){onError("الساعات دي متداخلة مع فترة انت سجلتها قبل كده.");return;}
+    if(overlapsDatedWorkPeriod(entries.filter(e=>e.profile_id===profileId),date,from,to,draft.id)){onError("الساعات دي متداخلة مع فترة انت سجلتها قبل كده.");return;}
     lock.current=true;setSaving(true);
     try{
       const r=await supabase.from("stc_seo_hours").update({start_minutes:from,end_minutes:to}).eq("id",draft.id).eq("profile_id",profileId).eq("work_date",draft.date).eq("created_by",member.id).eq("version",draft.version).select("id");
@@ -142,6 +144,7 @@ export default function SeoDailyReport({
         <WorkTimeInput label="للساعة" value={end} onChange={setEnd}/>
         <label className="seo-daily-activity">عملت إيه؟<textarea rows={2} value={activity} maxLength={3000} onChange={e=>changeActivity(e.target.value)} placeholder="مثلاً: تحديث 3 صفحات، كتابة جزء من بلوج، مراجعة Search Console…" required/><small>{activity.length} / 3000</small></label>
       </div>
+      {validWorkPeriod(draftFrom,draftTo)&&<div className="seo-hours-preview"><strong>إجمالي الفترة: <span>{timeLabel(draftTo-draftFrom)}</span></strong>{draftTo>=1440&&<small>النهاية في اليوم التالي <bdi>{addDays(date,1).split("-").reverse().join("/")}</bdi> · كل الساعات تتحسب على يوم البداية.</small>}</div>}
       <button type="submit" disabled={saving||!!editing}><Plus size={17}/>{saving?"بنسجّل…":"سجّل الساعات والشغل"}</button>
     </form>}
     <nav className="seo-day-navigation" aria-label="أيام العمل المسجلة">
@@ -154,13 +157,13 @@ export default function SeoDailyReport({
         <div id="seo-day-details">
         {!rows.length&&<p className="seo-daily-muted">مفيش ساعات متسجّلة لليوم ده.</p>}
         <div className="seo-daily-timeline">{rows.map(row=><article key={row.id}>
-          <div className="seo-daily-time"><div className="seo-clock-range"><span>من</span> <ClockText minutes={row.start_minutes}/> <span>إلى</span> <ClockText minutes={row.end_minutes}/></div>
+          <div className="seo-daily-time"><div className="seo-clock-range"><span>من</span> <ClockText minutes={row.start_minutes}/> <span>إلى</span> <ClockText minutes={row.end_minutes}/>{row.end_minutes>=1440&&<span className="seo-next-day">اليوم التالي <bdi>{addDays(row.work_date,1).split("-").reverse().join("/")}</bdi></span>}</div>
             <small>{timeLabel(row.end_minutes-row.start_minutes)}</small></div>
           <p className="seo-activity-text">{row.activities.split(/(https?:\/\/[^\s<>"]+)/gi).map((part,index)=>{if(!/^https?:\/\//i.test(part))return part;try{const url=new URL(part);if(url.protocol!=="https:"&&url.protocol!=="http:")return part;return <a key={index} href={url.href} target="_blank" rel="noopener noreferrer" dir="ltr">{part}</a>;}catch{return part;}})}</p>
           {row.edited_at&&<small className="seo-hours-edited">تم تعديل الساعات</small>}
           {!manager&&row.created_by===member.id&&(editing?.id===row.id?<form className="seo-hours-edit" onSubmit={e=>{e.preventDefault();void saveHoursEdit();}}>
             <div className="seo-hours-edit-fields"><WorkTimeInput label="من الساعة" value={editing.start} onChange={v=>setEditing(old=>old?{...old,start:v}:null)}/><WorkTimeInput label="للساعة" value={editing.end} onChange={v=>setEditing(old=>old?{...old,end:v}:null)}/></div>
-            {validWorkPeriod(asMinutes(editing.start),periodEndMinutes(editing.end))&&<small>إجمالي الساعات بعد التعديل: {timeLabel(periodEndMinutes(editing.end)-asMinutes(editing.start))}</small>}
+            {validWorkPeriod(editFrom,editTo)&&<div className="seo-hours-preview"><strong>إجمالي الساعات بعد التعديل: {timeLabel(editTo-editFrom)}</strong>{editTo>=1440&&<small>النهاية في اليوم التالي <bdi>{addDays(editing.date,1).split("-").reverse().join("/")}</bdi> · كل الساعات تتحسب على يوم البداية.</small>}</div>}
             <div className="seo-hours-actions"><button type="submit" disabled={saving}><Check size={16}/> حفظ التعديل</button><button type="button" className="secondary" disabled={saving} onClick={()=>setEditing(null)}>إلغاء</button></div>
           </form>:<div className="seo-hours-actions"><button type="button" className="secondary" disabled={saving||!!editing} onClick={()=>setEditing({id:row.id,version:row.version,date:row.work_date,start:minutesInput(row.start_minutes),end:minutesInput(row.end_minutes)})}><Pencil size={15}/> تعديل الساعات</button><button type="button" className="danger" disabled={saving||!!editing} onClick={()=>void removeHours(row.id)}><Trash2 size={15}/> حذف الفترة</button></div>)}
         </article>)}</div></div>

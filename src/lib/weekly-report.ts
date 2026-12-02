@@ -1,4 +1,5 @@
 import {mediaReportAt} from "./media-history";
+import {validWorkPeriod} from "./seo-hours";
 import {supabase} from "./supabase";
 import {cairoDate,inReportPeriod,campaignOverlaps,companyMonthRange,inCompanyMonth,type ReportPeriod} from "./report-period";
 export type Brand="stc"|"ichem";
@@ -81,7 +82,7 @@ export function weeklySeo(source:WeeklySource,brand:Brand,period:ReportPeriod){
   const item: {date:string;activities:string[];minutes:number}=days.get(h.work_date)??{date:String(h.work_date),activities:[],minutes:0};
   if(typeof h.activities==="string"&&h.activities.trim())item.activities.push(h.activities.trim());
   const from=Number(h.start_minutes),to=Number(h.end_minutes);
-  if(Number.isInteger(from)&&Number.isInteger(to)&&from>=0&&to<=1440&&to>from)item.minutes+=to-from;
+  if(validWorkPeriod(from,to))item.minutes+=to-from;
   days.set(h.work_date,item);
  }
  return [...days.values()];
