@@ -28,6 +28,8 @@ export default function PerformanceAnalytics({member,mode,tasks=[],people=[],pro
  const options=section==="content"?people:section==="seo"?profiles:mediaProfiles;
  const owner=mode==="manager"||mode==="content"&&member.shared_team?scope:profileId||(section==="content"?member.id:"all");
  const seoScope=owner==="all"?options.map(p=>p.id):[owner];
+ const hasDepartment=mode==="manager";
+ const hasScope=(hasDepartment||member.shared_team&&section==="content")&&options.length>0;
  const selectMode=(s:Mode)=>{if(section!==s){setSection(s);setScope("all");setData(null);}};
  useEffect(()=>{
   if(!open)return;let disposed=false,running=false,again=false;
@@ -60,10 +62,10 @@ export default function PerformanceAnalytics({member,mode,tasks=[],people=[],pro
  const content=useMemo(()=>data&&section==="content"?{now:taskPerformance(tasks,data.events,month,owner),previous:taskPerformance(tasks,data.events,prior,owner)}:null,[data,section,tasks,month,prior,owner]);
  const media=useMemo(()=>data&&section==="media"?{now:mediaPerformance(data.briefs,data.reports,month,owner),previous:mediaPerformance(data.briefs,data.reports,prior,owner)}:null,[data,section,month,prior,owner]);
  return <section className={"pa-panel pa-mode-"+section+(open?" is-open":" is-collapsed")}><div className="pa-heading"><div className="pa-title"><span className="pa-title-icon"><BarChart3 size={21}/></span><div><h2>تحليل الأداء</h2><p>مؤشرات مبنية على الشغل المسجل فعليًا</p></div></div><button type="button" className="pa-button pa-open-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?"إخفاء التحليل":"عرض التحليل"}<ChevronDown size={16}/></button></div>
- {open&&<><div className="pa-controls">
- {mode==="manager"&&<nav className="pa-tabs" aria-label="القسم">{([["content","المحتوى والتصميم"],["seo","SEO"],["media","Media Buying"]] as const).map(([key,label])=><button key={key} type="button" aria-pressed={section===key} onClick={()=>selectMode(key)}>{label}</button>)}</nav>}
- <label>شهر التحليل<input type="month" max={current} value={month} onChange={e=>{if(e.target.value&&e.target.value<=current&&e.target.value!==month){setData(null);setMonth(e.target.value);}}}/></label>
- {(mode==="manager"||member.shared_team&&section==="content")&&options.length>0&&<label>الموظف<select value={scope} onChange={e=>setScope(e.target.value)}><option value="all">كل التيم</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name}{p.brand?" · "+p.brand:""}</option>)}</select></label>}
+ {open&&<><div className={"pa-controls"+(hasDepartment?" has-department":"")+(hasScope?" has-scope":"")}>
+ {hasDepartment&&<div className="pa-control-field pa-control-department"><span className="pa-field-label">القسم</span><nav className="pa-tabs" aria-label="القسم">{([["content","المحتوى والتصميم"],["seo","SEO"],["media","Media Buying"]] as const).map(([key,label])=><button key={key} type="button" aria-pressed={section===key} onClick={()=>selectMode(key)}>{label}</button>)}</nav></div>}
+ <label className="pa-control-field pa-control-month"><span className="pa-field-label">شهر التحليل</span><input type="month" max={current} value={month} onChange={e=>{if(e.target.value&&e.target.value<=current&&e.target.value!==month){setData(null);setMonth(e.target.value);}}}/></label>
+ {hasScope&&<label className="pa-control-field pa-control-scope"><span className="pa-field-label">الموظف</span><select value={scope} onChange={e=>setScope(e.target.value)}><option value="all">كل التيم</option>{options.map(p=><option key={p.id} value={p.id}>{p.display_name}{p.brand?" · "+p.brand:""}</option>)}</select></label>}
  <button type="button" className="pa-button pa-refresh" disabled={loading} onClick={()=>setRevision(v=>v+1)}><RefreshCw size={15}/> تحديث المؤشرات</button></div>
  <div className="pa-period"><span>الفترة الحالية <bdi>{range.first} — {range.last}</bdi></span><span>الفترة السابقة <bdi>{priorRange.first} — {priorRange.last}</bdi></span></div>
  {loading&&!data&&<p role="status">تحميل المؤشرات…</p>}{error&&<p role="alert" className="pa-error">{error}</p>}
