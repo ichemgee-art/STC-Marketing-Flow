@@ -419,3 +419,5 @@
  .mb2-filters{overflow-x:auto}
  .mb2-filters button{flex:0 0 auto}
 }
+
+.mb2-filters{align-items:stretch}.mb2-filters button{min-height:38px;box-sizing:border-box;justify-content:center}.mb2-report-grid{align-items:stretch}.mb2-qa-card{min-width:0}

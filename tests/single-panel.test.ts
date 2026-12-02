@@ -1,0 +1,4 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {createSinglePanel,uniquePanelItems} from "../src/lib/single-panel";
+test("four mounted alert panels have exactly one owner, and cleanup promotes next",()=>{const store=createSinglePanel(),owners=Array.from({length:4},()=>Symbol());let changes=0;const unsubscribe=store.subscribe(()=>changes++);const clean=owners.map(o=>store.register(o));assert.equal(owners.filter(o=>store.getSnapshot()===o).length,1);assert.equal(store.getSnapshot(),owners[0]);clean[0]();assert.equal(store.getSnapshot(),owners[1]);clean[1]();clean[2]();clean[3]();assert.equal(store.getSnapshot(),undefined);assert.equal(changes,8);unsubscribe();});
+test("identical alert IDs are shown once, distinct alerts remain",()=>{assert.deepEqual(uniquePanelItems([{id:"a",title:"First"},{id:"a",title:"duplicate"},{id:"b",title:"Second"}]),[{id:"a",title:"First"},{id:"b",title:"Second"}]);});
