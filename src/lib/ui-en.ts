@@ -70,6 +70,7 @@ const EN_ENTRIES: [string,string][] = [
   ["اعتمادات","Approvals"],
   ["في الموعد","On time"],
   ["أول مراجعة","First review"],
+  ["عرض كل التنبيهات","View all alerts"],["تنبيهات أخرى","More alerts"],["الفترة الحالية","Current period"],["الفترة السابقة","Previous period"],["طريقة حساب المؤشرات","How metrics are calculated"],
   // Core and statuses
   ["العربية","Arabic"],["الإنجليزية","English"],["اللغة","Language"],
   ["الكل","All"],["كل","All"],["الكل","All"],["عرض الكل","Show all"],
