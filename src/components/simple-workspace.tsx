@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BrandLockup from "./brand-lockup";
 import DepartmentNotices from "./department-notices";
 import ManagerOverview from "./manager-overview";
+import PerformanceAnalytics from "./performance-analytics";
+import TaskSmartAlerts from "./smart-alerts";
+import {plannedDue} from "@/lib/performance-analytics";
 import type { Session } from "@supabase/supabase-js";
 import { Bell, Check, CheckCheck, CheckCircle2, ChevronLeft, Clock3, FileUp, LogOut, MessageCircle, Pencil, Plus, Send, Trash2, X, CalendarDays, UserRound, AlertCircle, ListTodo, HardDrive, Sparkles, Filter, History, Megaphone } from "lucide-react";
 import { supabase, configured } from "@/lib/supabase";
@@ -45,10 +48,11 @@ const first = (name: string) => name.split(" ")[0] || name;
 function Tile({task,who,manager,sharedTeam,open}:{task:Task;who?:string;manager:boolean;sharedTeam?:boolean;open:()=>void}) {
   const late=!!task.due_date&&task.due_date<cairoDay()&&task.status!=="approved";
   return <button type="button" className={"easy-task easy-task--"+task.status} onClick={open}>
-    <div className="easy-task-head"><span className={"easy-tag easy-tag--"+task.status}>{stage(task.status)}</span>{task.priority==="high"&&<span className="easy-priority">مستعجلة</span>}</div>
+    <div className="easy-task-head"><span className={"easy-tag easy-tag--"+task.status}>{plannedDue(task,cairoDay())?"جه موعد التنفيذ":stage(task.status)}</span>{task.priority==="high"&&<span className="easy-priority">مستعجلة</span>}</div>
     <h3>{task.title}</h3>
     {task.description&&<p>{task.description}</p>}
     <div className="easy-task-meta">{(manager||sharedTeam)&&<span><UserRound size={15}/>{who||"من التيم"}</span>}<span className={late?"easy-late":""}><CalendarDays size={15}/>{date(task.due_date)}</span></div>
+    {plannedDue(task,cairoDay())&&<p className="pa-planned-note">التاسك المؤجل جه موعده — محتاج تنفيذ وتسليم.</p>}
     <div className="easy-task-footer">{task.status==="approved"?<strong className="easy-approved"><CheckCircle2 size={17}/> تم الاعتماد</strong>
     :task.status==="waiting_review"&&manager?<strong className="easy-review-action">مستني موافقتك · راجعيه <ChevronLeft size={17}/></strong>
     :task.status==="waiting_review"?<strong>اتسلّم ومستني ناردين تراجعه</strong>
@@ -226,13 +230,14 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
   }
   return <div className="easy-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)close();}}>
     <section className="easy-dialog" role="dialog" aria-modal="true" aria-labelledby="easy-task-title">
-      <div className="easy-dialog-top"><span className={"easy-tag easy-tag--"+task.status}>{stage(task.status)}</span><button className="easy-icon" disabled={busy} onClick={close} aria-label="قفل"><X size={20}/></button></div>
+      <div className="easy-dialog-top"><span className={"easy-tag easy-tag--"+task.status}>{plannedDue(task,cairoDay())?"جه موعد التنفيذ":stage(task.status)}</span><button className="easy-icon" disabled={busy} onClick={close} aria-label="قفل"><X size={20}/></button></div>
       <h2 id="easy-task-title">{task.title}</h2>
       {task.description&&<p className="easy-description">{task.description}</p>}
       <div className="easy-dialog-meta"><span><UserRound size={17}/>{team.find(p=>p.id===task.assignee_id)?.display_name||"من التيم"}</span><span><CalendarDays size={17}/>{date(task.due_date)}</span></div>
       {task.submission_note&&<div className="easy-past-note"><b>ملاحظة مع التسليم</b>{noteEditor("submission",task.submission_note,task.version,canEditNotes)}</div>}
       {task.review_note&&<div className="easy-past-note"><b>رد ناردين</b><p>{task.review_note}</p></div>}
-      {task.status==="approved"&&<div className="easy-green-note"><CheckCircle2 size={22}/> ناردين وافقت على التاسك، عاش! 🎉</div>}
+      {plannedDue(task,cairoDay())&&<div className="pa-planned-note">التاسك المؤجل جه موعده — محتاج تنفيذ وتسليم.</div>}
+       {task.status==="approved"&&<div className="easy-green-note"><CheckCircle2 size={22}/> ناردين وافقت على التاسك، عاش! 🎉</div>}
       {task.status==="waiting_review"&&<div className="easy-yellow-note"><Clock3 size={20}/>{manager?"التاسك ده مستني موافقتك.":"التاسك اتسلّم ومستني ناردين تراجعه."}</div>}
       {task.status==="changes_requested"&&!manager&&<div className="easy-yellow-note"><AlertCircle size={20}/> ناردين عايزة تعديلات. عدّل وابعت تاني.</div>}
       {textTask&&!manager&&textDirty&&textVersion.current!==task.version&&task.status!=="approved"&&task.status!=="waiting_review"&&<div className="easy-error"><p>في نسخة أحدث من المحتوى. مسودتك محفوظة.</p><details><summary>شوف أحدث نسخة</summary>{(task.text_deliverables||[]).map((v,i)=><p key={i} data-no-translate>{v}</p>)}</details><button type="button" disabled={busy} onClick={()=>void rebaseText()}>احتفظ بمسودتي</button><button type="button" disabled={busy} onClick={()=>{clearTextDraft();setTexts(task.text_deliverables?.length?[...task.text_deliverables]:[""]);textVersion.current=task.version;}}>استخدم أحدث نسخة</button></div>}
@@ -553,7 +558,7 @@ export default function SimpleWorkspace(){
   const priorityOf=(t:Task)=>t.status==="changes_requested"?0:
     t.due_date&&t.due_date<today&&t.status!=="approved"?1:
     t.priority==="high"&&t.status!=="approved"?2:
-    t.status==="in_progress"?3:t.status==="todo"?4:t.status==="tomorrow"?5:
+    plannedDue(t,today)?2:t.status==="in_progress"?3:t.status==="todo"?4:t.status==="tomorrow"?5:
     t.status==="waiting_review"?6:7;
   const query=taskSearch.trim().toLocaleLowerCase();
   const visible=scoped.filter(t=>matches(t,flowFilter)&&(!query||[t.title,t.description,people.find(p=>p.id===t.assignee_id)?.display_name].some(v=>v?.toLocaleLowerCase().includes(query))));
@@ -699,8 +704,10 @@ export default function SimpleWorkspace(){
         {manager&&managerSection==="content"&&<button className="easy-btn easy-btn--navy easy-create-button" onClick={()=>setCreating(true)}><Plus size={19}/> تاسك جديد</button>}</div>
       </section>
       {err&&<div className="easy-error" role="alert">{err}<button onClick={()=>void refresh()}>جرّب تاني</button></div>}
+      <TaskSmartAlerts key={member.id} tasks={tasks} member={member} today={today} team={team} onOpen={openTask} extra={manager?[...seoReviews.map(k=>({id:"seo-"+k.id,title:"مؤشر SEO مستني مراجعتك",detail:(seoPeople.find(p=>p.id===k.profile_id)?.display_name||"SEO")+" · "+seoMetricLabel(k.metric_key),open:()=>{const p=seoPeople.find(p=>p.id===k.profile_id);if(p)enterSeo(p.slug,"metrics",k.month_key);}})),...(mediaPending>0?[{id:"media-pending",title:"تقارير حملات مستنية مراجعتك",detail:String(mediaPending),open:enterMedia}]:[])]:[]}/>
+      {!manager&&<PerformanceAnalytics key={member.id} member={member} mode="content" tasks={tasks} people={people}/>}
       {manager&&<>
-        <ManagerOverview key={member.id} tasks={tasks} today={today} profiles={seoPeople} onFilter={f=>{selectManagerSection("content");choose("all");changeFilter(f);setTaskSearch("");}} onSeo={enterSeo} onMedia={enterMedia}/>
+        <ManagerOverview key={member.id} member={member} people={people} mediaProfiles={mediaPeople} tasks={tasks} today={today} profiles={seoPeople} onFilter={f=>{selectManagerSection("content");choose("all");changeFilter(f);setTaskSearch("");}} onSeo={enterSeo} onMedia={enterMedia}/>
         {queueError&&<p className="easy-error" role="alert">تعذر تحديث قائمة المراجعات. <button type="button" onClick={()=>void refresh()}>جرّب تاني</button></p>}
         <AccountPresencePanel accounts={team.filter(p=>p.role==="manager"||p.shared_team||seoPeople.some(x=>x.member_id===p.id)||mediaPeople.some(x=>x.member_id===p.id))} rows={presence.rows} state={presence.state} currentId={member.id}/>
         <section className="flow-review-inbox">

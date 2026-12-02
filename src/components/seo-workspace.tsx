@@ -16,6 +16,8 @@ import { countCompletedMonthlyTargets } from "@/lib/seo-progress-correction";
 import {companyMonthRange,companyMonthKey,cairoDate} from "@/lib/report-period";
 import SeoSourceCards from "./seo-source-cards";
 import SeoDailyReport from "./seo-daily-report";
+import PerformanceAnalytics from "./performance-analytics";
+import {SmartAlertList} from "./smart-alerts";
 import SeoMetricsBoard, { clearSeoMetricsMemory } from "./seo-metrics-board";
 import SeoHistoricalView from "./seo-historical-view";
 import "./seo-workspace.css";
@@ -435,6 +437,7 @@ export default function SeoWorkspace({slug,member,onBack}: {slug: string;member:
           <span>{manager?"مستني موافقتك":"مستني مراجعة"}</span><strong>{snapshot.pending}</strong>
         </button>
       </div>}
+      {profile&&period&&period.month_key>="2026-11"&&<><SmartAlertList items={[...(manager&&snapshot.pending>0?[{id:"seo-review",title:"مؤشرات SEO مستنية مراجعتك",detail:String(snapshot.pending),open:()=>chooseSection("metrics")}]:[]),...(!manager&&snapshot.pending>0?[{id:"seo-pending",title:"مؤشرات SEO اتبعتت للمراجعة",detail:String(snapshot.pending),open:()=>chooseSection("metrics")}]:[])]}/><PerformanceAnalytics key={profile.id+":"+period.month_key} member={member} mode="seo" profileId={profile.id} profiles={[profile]} initialMonth={period.month_key}/></>}
       <nav className="seo-action-tabs" aria-label="أقسام شغل SEO">
         <button type="button" className={section==="targets"?"selected":""} aria-pressed={section==="targets"} onClick={()=>chooseSection("targets")}>
           <Target size={19}/><span>التارجت والـDone</span>
