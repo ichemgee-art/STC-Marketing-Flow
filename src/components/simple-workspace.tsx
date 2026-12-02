@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BrandLockup from "./brand-lockup";
 import DepartmentNotices from "./department-notices";
 import ManagerOverview from "./manager-overview";
+import WorkspaceFrame,{makeWorkspaceNav,type NavItem} from "./workspace-frame";
+import {resolveWorkspaceView} from "@/lib/workspace-navigation";
+import type {FlowView} from "@/lib/flow-location";
 import PerformanceAnalytics from "./performance-analytics";
 import TaskSmartAlerts from "./smart-alerts";
 import {plannedDue} from "@/lib/performance-analytics";
@@ -351,6 +354,7 @@ export default function SimpleWorkspace(){
   const [seoPeople,setSeoPeople]=useState<{id:string;slug:string;member_id:string|null;display_name:string;brand:string}[]>([]);
   const [mediaPeople,setMediaPeople]=useState<{id:string;slug:string;member_id:string|null;display_name:string}[]>([]);
   const [mediaView,setMediaView]=useState(false);
+  const [mainView,setMainView]=useState<FlowView>("home");
   const [mediaPending,setMediaPending]=useState(0);
   const [seoView,setSeoView]=useState<string|null>(null);
   const [storageView,setStorageView]=useState(false);
@@ -401,7 +405,7 @@ export default function SimpleWorkspace(){
       cache.clear();
       clearStorageManagerCache();clearSeoDataCache();clearMediaBuyerCache();
       setMember(null);setTeam([]);setTasks([]);setNotices([]);
-      setSeoPeople([]);setMediaPeople([]);setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setStorageAccess(false);
+      setMainView("home");setSeoPeople([]);setMediaPeople([]);setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setStorageAccess(false);
       setSeoPending({});setSeoReviews([]);setMediaPending(0);setFlowFilter("all");setReviewExpanded(false);setShowNotices(false);setTaskLimit(24);
       pendingTaskId.current=null;setSelected(null);return;
     }
@@ -417,6 +421,7 @@ export default function SimpleWorkspace(){
       setFlowFilter(filterOptions.some(f=>f.id===saved)?saved as FlowFilter:"all");
     }catch{setFlowFilter("all");}
     const last=getFlowLocation(userId);
+    setMainView(last.view);
     setCurrentTab(last.view==="tasks"?(last.tab||"all"):"all");
     setReviewOnly(last.view==="tasks"&&!!last.review);
     pendingTaskId.current=last.view==="tasks"?last.task||null:null;
@@ -569,7 +574,6 @@ export default function SimpleWorkspace(){
   useEffect(()=>{setNoticeCount("tasks",unread);return()=>setNoticeCount("tasks",0);},[unread]);
   const reviewCount=reviewTasks.length+seoReviews.length+mediaPending;
   useEffect(()=>{setTaskLimit(24);},[userId,tab,flowFilter,reviewOnly,taskSearch]);
-  const seoReviewCount=Object.values(seoPending).reduce((sum,n)=>sum+n,0);
   useEffect(()=>{
     if(!userId)return;
     try{
@@ -586,6 +590,7 @@ export default function SimpleWorkspace(){
     if(userId)try{sessionStorage.setItem("stc-flow-2:filter:"+userId,value);}catch{}
   }
   function choose(id:string,review=false){
+    setMainView("tasks");setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);
     changeFilter("all");
     setCurrentTab(id);setReviewOnly(review);
     if(userId){
@@ -594,7 +599,7 @@ export default function SimpleWorkspace(){
     }
   }
   function openTask(task:Task){
-    setSelected(task);
+    setMainView("tasks");setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setSelected(task);
     if(userId)setFlowLocation(userId,{view:"tasks",tab,review:reviewOnly,task:task.id},"push");
   }
   function closeTask(){
@@ -603,25 +608,25 @@ export default function SimpleWorkspace(){
   }
   function enterSeo(slug:string,section?:"metrics",month?:string){
     if(manager)selectManagerSection("seo");
-    setSeoView(slug);setMediaView(false);setStorageView(false);
+    setMainView("seo");setSeoView(slug);setMediaView(false);setStorageView(false);setWeeklyView(false);setSelected(null);
     if(userId)setFlowLocation(userId,{view:"seo",person:slug,section,month},"push");
   }
   function enterMedia(){
     if(manager)selectManagerSection("media");
-    setMediaView(true);setSeoView(null);setStorageView(false);
+    setMainView("media");setMediaView(true);setSeoView(null);setStorageView(false);setWeeklyView(false);setSelected(null);
     if(userId)setFlowLocation(userId,{view:"media"},"push");
   }
   function enterStorage(){
-    setStorageView(true);setMediaView(false);setSeoView(null);
+    setMainView("storage");setStorageView(true);setMediaView(false);setSeoView(null);setWeeklyView(false);setSelected(null);
     if(userId)setFlowLocation(userId,{view:"storage"},"push");
   }
   function enterWeekly(){
     if(!manager||!userId)return;
-    setWeeklyView(true);setSeoView(null);setMediaView(false);setStorageView(false);
+    setMainView("weekly");setWeeklyView(true);setSeoView(null);setMediaView(false);setStorageView(false);setSelected(null);
     setFlowLocation(userId,{view:"weekly"},"push");
   }
   function returnToTasks(){
-    setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);
+    setMainView("tasks");setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);
     if(userId)setFlowLocation(userId,{view:"tasks",tab,review:reviewOnly},"push");
     void refresh();
   }
@@ -645,6 +650,7 @@ export default function SimpleWorkspace(){
     if(!userId)return;
     const pop=()=>{
       const saved=getFlowLocation(userId);
+      setMainView(saved.view);
       setStorageView(saved.view==="storage");
       setWeeklyView(saved.view==="weekly");
       setMediaView(saved.view==="media");
@@ -658,7 +664,9 @@ export default function SimpleWorkspace(){
     window.addEventListener("popstate",pop);
     return()=>window.removeEventListener("popstate",pop);
   },[userId,tasks]);
-  const assignedSeo=seoPeople.find(p=>p.member_id===member?.id)?.slug||null;
+  const ownSeoProfile=seoPeople.find(p=>p.member_id===member?.id);
+  const ownMediaProfile=mediaPeople.find(p=>p.member_id===member?.id);
+  const assignedSeo=ownSeoProfile?.slug||null;
   const assignedMedia=mediaPeople.some(p=>p.member_id===member?.id);
   const presence=useLiveAccountPresence(member?.id===userId&&member.active?member:null,session?.access_token);
   if(!ready)return <div className="easy-loading">بنفتح مساحة الشغل…</div>;
@@ -677,44 +685,58 @@ export default function SimpleWorkspace(){
     </section>
   </main>;
   if(!member||member.id!==session.user.id)return <div className="easy-loading">{err?<><p role="alert">{err}</p><button className="easy-btn easy-btn--light" onClick={()=>void refresh()}>حاول تاني</button><button className="easy-btn easy-btn--light" onClick={()=>void logout()}>خروج</button></>:"بنحمّل مساحة شغلك…"}</div>;
-  if(manager&&weeklyView)return <WeeklyReports key={member.id} member={member} onBack={returnToTasks}/>;
-  if(member&&(manager||storageAccess)&&storageView)return <StorageDashboard key={member.id} userId={member.id}
-    readOnly={!manager} onBack={returnToTasks}/>;
-  if(member&&sharedTeam&&storageView)return <TeamFiles key={member.id} onBack={returnToTasks}/>;
-  if(member&&((manager&&mediaView)||assignedMedia))return <MediaBuyerWorkspace
-    key={member.id+"-media"} member={member}
-    onBack={()=>{if(manager)returnToTasks();else void logout();}}/>;
-  if(member&&((manager&&seoView)||assignedSeo))return <SeoWorkspace
-    key={(manager?seoView:assignedSeo)||""} slug={(manager?seoView:assignedSeo)||""} member={member}
-    onBack={() => {if(manager)returnToTasks();else void logout();}}
-  />;
-  return <div className="easy-shell" dir="rtl">
-    <header className="easy-header"><div className="easy-brand"><BrandLockup/><div><strong>Marketing Flow</strong><small>{manager?"متابعة شغل التيم":sharedTeam?"مساحة الفريق المشتركة":"تاسكاتي"}</small></div></div>
-      <div className="easy-header-buttons">{manager&&<DepartmentNotices memberId={member.id} onOpen={n=>{if(n.department==="media")enterMedia();else{const p=seoPeople.find(p=>p.id===n.profile_id);if(p)enterSeo(p.slug,n.kind==="waiting_review"?"metrics":undefined,n.month_key||undefined);}}}/>}<span className={online?"easy-online":"easy-offline"}>{online?"متصل":"بيوصل…"}</span>
-        {canOpenStorage&&<button type="button" className="easy-storage-entry" onClick={enterStorage}
-          title={sharedTeam?"ملفات تاسكات التيم فقط":"متابعة استهلاك Supabase Storage"}><HardDrive size={18}/><span>التخزين والملفات</span></button>}
-        <button ref={bellRef} className="easy-icon easy-bell" aria-expanded={showNotices} aria-controls="stc-notices-panel" onClick={()=>setShowNotices(v=>!v)} aria-label="الإشعارات" title="الإشعارات"><Bell size={21}/>{unread>0&&<i>{unread}</i>}</button>
-        <button className="easy-icon easy-logout" onClick={()=>void logout()} title="خروج"><LogOut size={19}/><span>خروج</span></button>
-      </div>
-    </header>
-    <main className="easy-content">
-      <section className="easy-intro"><div><h1>{manager?"إدارة شغل الفريق":sharedTeam?"مساحة فريق المحتوى والتصميم":"شغلك النهارده"}</h1>
-        <p>{manager?"راجعي التسليمات، أو اختاري القسم اللي عايزة تتابعيه.":sharedTeam?"اختار اسم من التيم عشان تشوف التاسكات والمحتوى.":"ابدأ بالأولوية الأولى، وباقي التاسكات تحت."}</p></div>
-        <div className="stc-report-actions">{manager&&<button type="button" className="easy-btn easy-btn--light" onClick={enterWeekly}>تقارير الماركتنج الرسمية</button>}<MonthlyReports key={manager?managerSection:"personal"} department={manager?managerSection:"content"} member={member} people={manager?(managerSection==="content"?people.map(p=>({id:p.id,name:p.display_name})):managerSection==="seo"?seoPeople.map(p=>({id:p.id,name:p.display_name,brand:p.brand})):mediaPeople.map(p=>({id:p.id,name:p.display_name}))):sharedTeam?people.map(p=>({id:p.id,name:p.display_name})):[{id:member.id,name:member.display_name}]} scopeLabel={manager||sharedTeam?"تقرير القسم":"تقريري الشهري"}/>
-        {manager&&managerSection==="content"&&<button className="easy-btn easy-btn--navy easy-create-button" onClick={()=>setCreating(true)}><Plus size={19}/> تاسك جديد</button>}</div>
-      </section>
-      {err&&<div className="easy-error" role="alert">{err}<button onClick={()=>void refresh()}>جرّب تاني</button></div>}
-      <TaskSmartAlerts key={member.id} tasks={tasks} member={member} today={today} team={team} onOpen={openTask} extra={manager?[...seoReviews.map(k=>({id:"seo-"+k.id,title:"مؤشر SEO مستني مراجعتك",detail:(seoPeople.find(p=>p.id===k.profile_id)?.display_name||"SEO")+" · "+seoMetricLabel(k.metric_key),open:()=>{const p=seoPeople.find(p=>p.id===k.profile_id);if(p)enterSeo(p.slug,"metrics",k.month_key);}})),...(mediaPending>0?[{id:"media-pending",title:"تقارير حملات مستنية مراجعتك",detail:String(mediaPending),open:enterMedia}]:[])]:[]}/>
-      {!manager&&<PerformanceAnalytics key={member.id} member={member} mode="content" tasks={tasks} people={people}/>}
+  const requested=weeklyView?"weekly":storageView?"storage":mediaView?"media":seoView?"seo":mainView;
+  const view=resolveWorkspaceView(requested,{manager:!!manager,seo:assignedSeo,media:assignedMedia,storage:canOpenStorage,seoSlugs:seoPeople.map(p=>p.slug)},seoView);
+  const seoSlug=manager?seoView:assignedSeo;
+  const active=view==="seo"?"seo:"+seoSlug:view;
+  const groups=makeWorkspaceNav({manager:!!manager,ownSeo:assignedSeo,ownMedia:assignedMedia,seo:seoPeople,storage:canOpenStorage,reviewCount,unread});
+  const title=groups.flatMap(g=>g.items).find(i=>i.id===active)?.label||"مساحة العمل";
+  function navigate(item:NavItem){
+    setSelected(null);pendingTaskId.current=null;setShowNotices(false);setCreating(false);
+    if(item.view==="seo"&&item.person){if(active!==item.id)enterSeo(item.person);return;}
+    if(item.view==="media"){if(active!==item.id)enterMedia();return;}
+    if(item.view==="storage"){if(active!==item.id)enterStorage();return;}
+    if(item.view==="weekly"){if(active!==item.id)enterWeekly();return;}
+    if(active===item.id)return;
+    setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setMainView(item.view);
+    if(item.view==="tasks")selectManagerSection("content");
+    if(item.view==="reviews")setReviewExpanded(true);
+    if(userId)setFlowLocation(userId,item.view==="tasks"?{view:"tasks",tab,review:reviewOnly}:{view:item.view},"push");
+    window.scrollTo({top:0,behavior:"instant"});
+  }
+  const frame=(child:React.ReactNode)=><WorkspaceFrame member={member} groups={groups} active={active} title={title} onNavigate={navigate} onLogout={()=>void logout()}>{child}</WorkspaceFrame>;
+  if(view==="weekly"&&manager)return frame(<WeeklyReports key={member.id} member={member} onBack={returnToTasks}/>);
+  if(view==="storage"&&(manager||storageAccess))return frame(<StorageDashboard key={member.id} userId={member.id} readOnly={!manager} onBack={returnToTasks}/>);
+  if(view==="storage"&&sharedTeam)return frame(<TeamFiles key={member.id} onBack={returnToTasks}/>);
+  if(view==="media"&&(manager||assignedMedia))return frame(<MediaBuyerWorkspace key={member.id+"-media"} member={member} onBack={()=>{if(manager)returnToTasks();else void logout();}}/>);
+  if(view==="seo"&&seoSlug)return frame(<SeoWorkspace key={seoSlug} slug={seoSlug} member={member} onBack={()=>{if(manager)returnToTasks();else void logout();}}/>);
+  const department=assignedSeo?"seo":assignedMedia?"media":"content";
+  const reportPeople=manager||sharedTeam?people.map(p=>({id:p.id,name:p.display_name})):[{id:member.id,name:member.display_name}];
+  const analyticsMode=manager?"manager":department;
+  const openFiltered=(f:FlowFilter)=>{selectManagerSection("content");choose("all");changeFilter(f);setTaskSearch("");};
+  const recent=tasks.filter(t=>!t.deleted_at).slice().sort((a,b)=>b.updated_at.localeCompare(a.updated_at)).slice(0,4);
+  return frame(<div className="easy-shell wf-main-shell">
+     <header className="easy-header wf-topbar"><div className="wf-page-heading"><small>STC Flow / <span>{title}</span></small><strong>{title}</strong></div>
+       <div className="easy-header-buttons">{(manager||assignedSeo||assignedMedia)&&<DepartmentNotices memberId={member.id} onOpen={n=>{if(n.department==="media")enterMedia();else{const p=seoPeople.find(p=>p.id===n.profile_id);if(p)enterSeo(p.slug,n.kind==="waiting_review"?"metrics":undefined,n.month_key||undefined);}}}/>}<span className={online?"easy-online":"easy-offline"}>{online?"متصل":"بيوصل…"}</span>
+         <button ref={bellRef} className="easy-icon easy-bell" aria-expanded={showNotices} aria-controls="stc-notices-panel" onClick={()=>setShowNotices(v=>!v)} aria-label="الإشعارات" title="الإشعارات"><Bell size={21}/>{unread>0&&<i>{unread}</i>}</button>
+         {manager&&<button className="easy-btn easy-btn--navy wf-create" onClick={()=>setCreating(true)}><Plus size={18}/> تاسك جديد</button>}
+       </div>
+     </header>
+     <main className="easy-content wf-main">
+       <section className="wf-page-intro"><div><h1>{title}</h1><p>{view==="home"?"ملخص شغل الفريق وأهم الحاجات اللي محتاجة متابعة.":view==="tasks"?"كل التاسكات والفلاتر في مكان واحد.":view==="analytics"?"مؤشرات الأداء والمقارنة بين الفترات.":view==="alerts"?"التنبيهات اللي محتاجة متابعة.":view==="reviews"?"التسليمات اللي محتاجة قرار.":view==="reports"?"اختار القسم وصدّر التقارير.":"متابعة الحسابات المتصلة الآن."}</p></div><span className="wf-date"><CalendarDays size={17}/><bdi>{today.split("-").reverse().join("/")}</bdi></span></section>
+       {err&&<div className="easy-error" role="alert">{err}<button onClick={()=>void refresh()}>جرّب تاني</button></div>}
+      {(view==="home"||view==="alerts")&&<TaskSmartAlerts key={member.id} tasks={tasks} member={member} today={today} team={team} onOpen={openTask} extra={manager?[...seoReviews.map(k=>({id:"seo-"+k.id,title:"مؤشر SEO مستني مراجعتك",detail:(seoPeople.find(p=>p.id===k.profile_id)?.display_name||"SEO")+" · "+seoMetricLabel(k.metric_key),open:()=>{const p=seoPeople.find(p=>p.id===k.profile_id);if(p)enterSeo(p.slug,"metrics",k.month_key);}})),...(mediaPending>0?[{id:"media-pending",title:"تقارير حملات مستنية مراجعتك",detail:String(mediaPending),open:enterMedia}]:[])]:[]}/>}
+      {view==="analytics"&&<PerformanceAnalytics key={member.id} member={member} mode={analyticsMode} tasks={tasks} people={people} profiles={manager?seoPeople:ownSeoProfile?[ownSeoProfile]:[]} mediaProfiles={manager?mediaPeople:ownMediaProfile?[ownMediaProfile]:[]} profileId={!manager?(ownSeoProfile?.id||ownMediaProfile?.id):undefined} defaultOpen/>}
+       {view==="home"&&<><ManagerOverview key={member.id} member={member} people={people} mediaProfiles={mediaPeople} tasks={tasks} today={today} profiles={seoPeople} onFilter={openFiltered} onSeo={enterSeo} onMedia={enterMedia} showAnalytics={false}/><section className="wf-section"><div className="wf-section-head"><h2>آخر التاسكات</h2><button className="easy-btn easy-btn--light" type="button" onClick={()=>{choose("all");setTaskSearch("");}}>عرض كل التاسكات <ChevronLeft size={16}/></button></div>{recent.length?<div className="wf-recent">{recent.map(t=><button key={t.id} type="button" onClick={()=>openTask(t)}><span><b data-no-translate>{t.title}</b><small>{people.find(p=>p.id===t.assignee_id)?.display_name||member.display_name} · {date(t.due_date)}</small></span><span className={"easy-tag easy-tag--"+t.status}>{stage(t.status)}</span><ChevronLeft size={16}/></button>)}</div>:<p className="wf-empty">لسه مفيش تاسكات هنا</p>}</section></>}
+       {view==="reports"&&<div className="wf-report-grid">{(manager||department==="content")&&<section className="wf-section"><h2>المحتوى والتصميم</h2><p>تقارير التاسكات والكميات المعتمدة.</p><MonthlyReports department="content" member={member} people={reportPeople} scopeLabel="تقرير القسم"/></section>}{manager&&<section className="wf-section"><h2>SEO · كل التيم</h2><p>ملف واحد، تاب لكل موظف.</p><MonthlyReports department="seo" member={member} people={seoPeople.map(p=>({id:p.id,name:p.display_name,brand:p.brand}))} scopeLabel="تقرير القسم"/></section>}{(manager||department==="seo")&&(manager?seoPeople:ownSeoProfile?[ownSeoProfile]:[]).map(p=><section key={p.id} className="wf-section"><h2 data-no-translate>SEO · {p.brand}</h2><p data-no-translate>{p.display_name}</p><MonthlyReports department="seo" member={member} people={[{id:p.id,name:p.display_name,brand:p.brand}]} scopeLabel="التقرير الشهري"/></section>)}{(manager||department==="media")&&(manager?mediaPeople:ownMediaProfile?[ownMediaProfile]:[]).map(p=><section key={p.id} className="wf-section"><h2>الإعلانات</h2><p data-no-translate>{p.display_name}</p><MonthlyReports department="media" member={member} people={[{id:p.id,name:p.display_name}]} scopeLabel="التقرير الشهري"/></section>)}{manager&&<section className="wf-section"><h2>تقارير الماركتنج الرسمية</h2><p>التقارير التنفيذية الأسبوعية حسب القسم والشركة.</p><button type="button" className="easy-btn easy-btn--navy" onClick={enterWeekly}>فتح التقارير الرسمية</button></section>}</div>}
       {manager&&<>
-        <ManagerOverview key={member.id} member={member} people={people} mediaProfiles={mediaPeople} tasks={tasks} today={today} profiles={seoPeople} onFilter={f=>{selectManagerSection("content");choose("all");changeFilter(f);setTaskSearch("");}} onSeo={enterSeo} onMedia={enterMedia}/>
-        {queueError&&<p className="easy-error" role="alert">تعذر تحديث قائمة المراجعات. <button type="button" onClick={()=>void refresh()}>جرّب تاني</button></p>}
-        <AccountPresencePanel accounts={team.filter(p=>p.role==="manager"||p.shared_team||seoPeople.some(x=>x.member_id===p.id)||mediaPeople.some(x=>x.member_id===p.id))} rows={presence.rows} state={presence.state} currentId={member.id}/>
-        <section className="flow-review-inbox">
+        {(view==="home"||view==="reviews"||view==="alerts")&&queueError&&<p className="easy-error" role="alert">تعذر تحديث قائمة المراجعات. <button type="button" onClick={()=>void refresh()}>جرّب تاني</button></p>}
+        {view==="accounts"&&<AccountPresencePanel accounts={team.filter(p=>p.role==="manager"||p.shared_team||seoPeople.some(x=>x.member_id===p.id)||mediaPeople.some(x=>x.member_id===p.id))} rows={presence.rows} state={presence.state} currentId={member.id}/>}
+        {view==="reviews"&&<section className="flow-review-inbox">
           <div className="flow-inbox-title"><div><h2><CheckCircle2 size={19}/> المراجعات <span className="stc-review-count">{reviewCount}</span></h2><p>{reviewCount?"تسليمات محتاجة قرار منك":"كل التسليمات متراجعة"}</p></div>
-            {reviewCount>0&&<button className="stc-review-toggle" type="button" aria-expanded={reviewExpanded} aria-controls="stc-review-list" onClick={()=>setReviewExpanded(v=>!v)}>{reviewExpanded?"إخفاء التفاصيل":"عرض المراجعات"}<ChevronLeft size={16}/></button>}
+           
           </div>
-          {reviewExpanded&&reviewCount>0&&<div className="flow-inbox-list" id="stc-review-list">
+          {reviewCount>0&&<div className="flow-inbox-list" id="stc-review-list">
             {reviewTasks.map(t=><button type="button" key={t.id} onClick={()=>openTask(t)}>
               <span className="flow-kind">Task</span><span><b>{t.title}</b>
                 <small>{team.find(p=>p.id===t.assignee_id)?.display_name||"من التيم"}</small></span>
@@ -731,46 +753,9 @@ export default function SimpleWorkspace(){
                 <ChevronLeft size={17}/></button>;
             })}
           </div>}
-        </section>
-        <nav className="flow-department-switch" aria-label="اختاري القسم">
-          <button type="button" className={managerSection==="content"?"active":""}
-            aria-current={managerSection==="content"?"page":undefined} onClick={()=>selectManagerSection("content")}>
-            <ListTodo size={20}/><span><strong>المحتوى والتصميم</strong><small>التاسكات والتسليم</small></span>
-            {reviewTasks.length>0&&<b className="flow-switch-count">{reviewTasks.length}</b>}
-          </button>
-          <button type="button" className={managerSection==="seo"?"active":""}
-            aria-current={managerSection==="seo"?"page":undefined} onClick={()=>selectManagerSection("seo")}>
-            <Sparkles size={20}/><span><strong>SEO والمواقع</strong><small>محمد عمر وساندرا</small></span>
-            {seoReviewCount>0&&<b className="flow-switch-count">{seoReviewCount}</b>}
-          </button>
-          <button type="button" className={managerSection==="media"?"active":""}
-            aria-current={managerSection==="media"?"page":undefined} onClick={()=>selectManagerSection("media")}>
-            <Megaphone size={20}/><span><strong>الإعلانات</strong><small>أحمد الخولي</small></span>
-            {mediaPending>0&&<b className="flow-switch-count">{mediaPending}</b>}
-          </button>
-        </nav>
-        {managerSection==="seo"&&<section className="flow-department-panel">
-          <div className="flow-department-title"><h2>متابعة SEO</h2><p>اختاري الموقع لعرض التارجت والنتائج.</p></div>
-          <div className="easy-seo-links flow-department-links" aria-label="فريق السيو">
-            <div>{seoPeople.map(p=><button type="button" key={p.slug} onClick={()=>enterSeo(p.slug)}>
-              <span>{p.display_name}</span><small>{p.brand} · متابعة الموقع</small>
-              {seoPending[p.id]>0&&<b className="easy-seo-pending">{seoPending[p.id]} للمراجعة</b>}
-              <ChevronLeft size={18}/>
-            </button>)}</div>
-          </div>
         </section>}
-        {managerSection==="media"&&<section className="flow-department-panel">
-          <div className="flow-department-title"><h2>الحملات الإعلانية</h2><p>تكليفات أحمد وتقاريره.</p></div>
-          <div className="easy-seo-links easy-media-entry flow-department-links">
-            <div><button type="button" onClick={enterMedia}>
-              <span><Megaphone size={18}/> أحمد الخولي</span>
-              <small>تكليفات الكامبين · النتائج · المراجعة</small>
-              {mediaPending>0&&<b className="easy-seo-pending">{mediaPending} تقرير للمراجعة</b>}
-              <ChevronLeft size={18}/>
-            </button></div>
-          </div>
-        </section>}
-        {managerSection==="content"&&<section className="flow-department-panel">
+        
+        {view==="tasks"&&<section className="flow-department-panel">
           <div className="flow-department-title"><h2>فريق المحتوى</h2></div>
           <nav className="easy-tabs" aria-label="فريق المحتوى والتصميم">
             <button className={"easy-tab "+(tab==="all"&&!reviewOnly?"active":"")} onClick={()=>choose("all")}>
@@ -786,8 +771,8 @@ export default function SimpleWorkspace(){
           </nav>
         </section>}
       </>}
-      {sharedTeam&&<section className="flow-department-panel"><div className="flow-department-title"><h2>فريق المحتوى والتصميم</h2></div><nav className="easy-tabs" aria-label="فريق المحتوى والتصميم"><button className={"easy-tab "+(tab==="all"?"active":"")} onClick={()=>choose("all")}><ListTodo size={18}/> كل التيم <b>{tasks.length}</b></button>{people.map((p,i)=><button key={p.id} className={"easy-tab easy-tab--"+i+" "+(tab===p.id?"active":"")} onClick={()=>choose(p.id)}>{p.display_name}<b>{tasks.filter(t=>t.assignee_id===p.id).length}</b></button>)}</nav></section>}
-      {(!manager||managerSection==="content")&&<section className="flow-task-area">
+      {view==="tasks"&&sharedTeam&&<section className="flow-department-panel"><div className="flow-department-title"><h2>فريق المحتوى والتصميم</h2></div><nav className="easy-tabs" aria-label="فريق المحتوى والتصميم"><button className={"easy-tab "+(tab==="all"?"active":"")} onClick={()=>choose("all")}><ListTodo size={18}/> كل التيم <b>{tasks.length}</b></button>{people.map((p,i)=><button key={p.id} className={"easy-tab easy-tab--"+i+" "+(tab===p.id?"active":"")} onClick={()=>choose(p.id)}>{p.display_name}<b>{tasks.filter(t=>t.assignee_id===p.id).length}</b></button>)}</nav></section>}
+      {view==="tasks"&&<section className="flow-task-area">
       <div className="easy-section-heading"><h2>{reviewOnly?"مستنية مراجعتك":(manager||sharedTeam)?(tab==="all"?"كل التاسكات":"تاسكات "+(people.find(p=>p.id===tab)?.display_name||"التيم")):"التاسكات بتاعتك"} <span>{visible.length}</span></h2>
 
         {(manager||sharedTeam)&&tab!=="all"&&people.some(p=>p.id===tab)&&<MonthlyReports key={tab} department="content" member={member} people={people.filter(p=>p.id===tab).map(p=>({id:p.id,name:p.display_name}))} scopeLabel="تقرير الموظف"/>}
@@ -816,5 +801,5 @@ export default function SimpleWorkspace(){
     </aside>}
     {selected&&member&&<TaskDialog key={selected.id} task={selected} member={member} team={team} close={closeTask} refresh={refresh} notify={announce}/>}
     {creating&&member&&<CreateDialog people={people} initial={tab} memberId={member.id} close={()=>setCreating(false)} refresh={refresh} notify={announce}/>}
-  </div>;
+  </div>);
 }

@@ -15,7 +15,6 @@ import {readableError,createRefreshScheduler} from "@/lib/workspace-quality";
 import {confirmInCurrentLanguage} from "./app-language-provider";
 import BrandLockup from "./brand-lockup";
 import MonthlyReports from "./monthly-reports";
-import PerformanceAnalytics from "./performance-analytics";
 import {SmartAlertList} from "./smart-alerts";
 import "./media-buyer-workspace.css";
 
@@ -511,7 +510,6 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
    {loading&&!profile&&<div className="mb2-empty"><RefreshCw size={22}/> بنحمّل الحملات…</div>}
    {profile&&<>
     <SmartAlertList items={briefs.flatMap(brief=>{const r=submissions.find(s=>s.brief_id===brief.id);if(manager&&r?.status==="pending_review")return [{id:brief.id,title:"تقرير حملة مستني مراجعتك",detail:brief.goal,urgent:(Date.now()-Date.parse(r.updated_at))/3600000>=24,open:()=>choose(brief.id)}];if(!manager&&(!r||r.status==="changes_requested"))return [{id:brief.id,title:r?"مطلوب تعديل تقرير الحملة":"تكليف حملة بدون تقرير",detail:brief.goal,urgent:!!r,open:()=>choose(brief.id)}];return [];})}/>
-    <PerformanceAnalytics member={member} mode="media" profileId={profile.id} mediaProfiles={[profile]}/>
     {briefs.length>0&&<nav className="mb2-filters" aria-label="فلترة الحملات">
      {([
       ["all","الكل",briefs.length],["todo","مطلوب شغل",waiting.length],
