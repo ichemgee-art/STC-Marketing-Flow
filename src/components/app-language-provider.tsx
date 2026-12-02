@@ -11,7 +11,7 @@
  * Text/attribute changes caused by React are observed and localized again.
  * Original Arabic node values are retained so switching back is lossless.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
 import { Globe2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { translateText } from "@/lib/translate-ui";
@@ -102,6 +102,22 @@ function savedLanguage(key: string): AppLanguage | null {
   }
 }
 
+const LanguageContext=createContext<{language:AppLanguage;choose:(next:AppLanguage)=>void}|null>(null);
+export function LanguageSwitch({inline=false}:{inline?:boolean}){
+ const context=useContext(LanguageContext);if(!context)return null;
+ const {language,choose}=context;
+ return <nav className={"stc-language-switch "+(inline?"stc-language-inline":"stc-language-guest")} data-no-translate aria-label="Interface language">
+      <Globe2 size={17} aria-hidden="true"/>
+      <button type="button" lang="ar" aria-pressed={language === "ar"}
+        aria-label="العربية" className={language==="ar"?"selected":""}
+        onClick={() => choose("ar")}>AR</button>
+      <span className="stc-language-divider" aria-hidden="true"/>
+      <button type="button" lang="en" aria-pressed={language === "en"}
+        aria-label="English" className={language==="en"?"selected":""}
+        onClick={() => choose("en")}>EN</button>
+    </nav>;
+}
+
 export default function AppLanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguage] = useState<AppLanguage>("ar");
   const userIdRef = useRef("guest");
@@ -186,17 +202,8 @@ export default function AppLanguageProvider({ children }: { children: React.Reac
     };
   }, [language]);
 
-  return <>
+  return <LanguageContext.Provider value={{language,choose}}>
     {children}
-    <nav className="stc-language-switch" data-no-translate aria-label="Interface language">
-      <Globe2 size={17} aria-hidden="true"/>
-      <button type="button" lang="ar" aria-pressed={language === "ar"}
-        aria-label="العربية" className={language==="ar"?"selected":""}
-        onClick={() => choose("ar")}>AR</button>
-      <span className="stc-language-divider" aria-hidden="true"/>
-      <button type="button" lang="en" aria-pressed={language === "en"}
-        aria-label="English" className={language==="en"?"selected":""}
-        onClick={() => choose("en")}>EN</button>
-    </nav>
-  </>;
+    <LanguageSwitch/>
+  </LanguageContext.Provider>;
 }

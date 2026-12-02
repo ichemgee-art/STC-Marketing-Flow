@@ -71,3 +71,23 @@ body:has(.stc-account-identity) .seo-topbar{top:34px}
 .stc-account-identity .stc-sound-toggle:hover{background:#ffffff26;box-shadow:none}
 .stc-account-identity .stc-sound-toggle:focus-visible{outline:2px solid #ffda88;outline-offset:1px}
 @media(max-width:650px){.stc-account-identity .stc-sound-toggle{margin-inline-start:auto;flex-basis:28px}}
+
+/* Reserve real space for controls; account name stays in its own row on mobile. */
+body{--stc-header-offset:34px}
+.stc-account-identity__inner{max-width:none}
+.stc-account-identity__name{flex:none;max-width:none;white-space:nowrap;overflow:visible;text-overflow:clip}
+.stc-account-identity__actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-inline-start:auto;min-width:0}
+.stc-account-identity__actions .stc-account-identity__verified{margin-inline-start:0}
+.stc-account-identity__actions .stc-sound-toggle{margin-inline-start:0;flex-shrink:0}
+.stc-account-identity__actions>a{font-size:10px;white-space:nowrap;color:#d1dfed;text-decoration:underline}
+.stc-account-identity__actions>small{font-size:10px}
+body:has(.stc-account-identity) .easy-header,body:has(.stc-account-identity) .seo-topbar{top:var(--stc-header-offset)}
+@media(max-width:900px){
+ body:has(.stc-account-identity){--stc-header-offset:68px}
+ .stc-account-identity__inner{min-height:67px;display:flex;flex-wrap:wrap;align-content:center;gap:4px 7px;padding:3px 12px}
+ .stc-account-identity__actions{flex:1 1 100%;justify-content:flex-end;gap:5px;min-height:28px}
+ .stc-account-identity__actions .stc-account-identity__verified{display:none}
+ .stc-account-identity__name{font-size:12px;max-width:calc(100vw - 64px);overflow-wrap:anywhere;white-space:normal}
+ .stc-account-identity__caption{display:none}
+}
+@media(max-width:370px){.stc-account-identity__actions{gap:3px}.stc-account-identity__actions>a{font-size:9px}.stc-account-identity__actions>small{font-size:9px}}

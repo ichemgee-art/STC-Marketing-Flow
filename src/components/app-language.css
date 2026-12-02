@@ -83,3 +83,12 @@ html[data-stc-language="en"] .stc-language-switch {
 html .stc-language-switch{left:max(12px,env(safe-area-inset-left));right:auto;inset-inline-start:auto;inset-inline-end:auto;transform:none;max-width:calc(100vw - 24px);box-sizing:border-box;flex-shrink:0}
 html .stc-language-switch button{flex:none;min-width:34px;white-space:nowrap}
 @media(max-width:620px){html .stc-language-switch{left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom))}}
+
+/* Language belongs in the authenticated header, never over the sidebar footer. */
+body:has(.stc-account-identity) .stc-language-guest{display:none}
+html .stc-language-switch.stc-language-inline{position:static;inset:auto;max-width:none;min-height:26px;height:26px;padding:2px 4px;gap:2px;border-radius:7px;background:#ffffff12;border:1px solid #ffffff30;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:#e2eaf2;margin:0;flex:none}
+html .stc-language-inline svg{width:14px;height:14px;margin:0 3px;color:#d1dfed}
+html .stc-language-inline button{height:22px;min-height:22px;min-width:29px;padding:1px 5px;border-radius:5px;font-size:10px;color:#d1dfed;line-height:1}
+html .stc-language-inline button.selected{color:#253a55;background:#f3d575}
+html .stc-language-inline button:hover:not(.selected){color:white;background:#ffffff22}
+html .stc-language-inline .stc-language-divider{height:13px;border-color:#ffffff30}

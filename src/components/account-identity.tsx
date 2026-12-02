@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldCheck, UserRound } from "lucide-react";
 import SoundToggle from "./sound-toggle";
+import {LanguageSwitch} from "./app-language-provider";
 import { supabase, rememberedLogin } from "@/lib/supabase";
 import {desktopEnabled,setDesktopEnabled} from "@/lib/notification-sound";
 import "./account-identity.css";
@@ -109,7 +110,7 @@ export default function AccountIdentity(){
       <strong className="stc-account-identity__name" dir="auto">{account.displayName}</strong>
       <span className="stc-account-identity__separator" aria-hidden="true"/>
       <span className="stc-account-identity__role">{roleLabel}</span>
-      <SoundToggle key={account.id} userId={account.id}/>
+      <div className="stc-account-identity__actions"><SoundToggle key={account.id} userId={account.id}/>
       <button type="button" className="stc-sound-toggle" aria-pressed={desktop} title="إشعارات سطح المكتب" onClick={()=>void setDesktopEnabled(account.id,!desktop).then(on=>{setDesktop(on);setDesktopMessage(!desktop&&!on?"لم يسمح المتصفح بالإشعارات":"");})}>{desktop?"🔔":"🔕"}</button>
       {desktopMessage&&<small role="status">{desktopMessage}</small>}
       {rememberedLogin&&<small>دخول محفوظ</small>}
@@ -118,6 +119,7 @@ export default function AccountIdentity(){
         <span className="stc-account-identity__dot" aria-hidden="true"/>
         مسجّل دخول
       </span>
+      <LanguageSwitch inline/></div>
     </div>
   </div>;
 }
