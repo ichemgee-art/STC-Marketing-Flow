@@ -44,3 +44,29 @@
 @media(max-width:900px){.pa-controls .pa-tabs{flex-basis:100%}.pa-chart-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pa-mode-content .pa-chart-grid>:last-child,.pa-mode-media .pa-chart-grid>:last-child{grid-column:1/-1}}
 @media(max-width:680px){.pa-panel,.pa-alerts{padding:11px;gap:9px}.pa-panel.is-collapsed{padding:10px 11px}.pa-title-icon{width:34px;height:34px}.pa-heading h2,.pa-alert-header h2{font-size:14px}.pa-heading p{font-size:11px}.pa-grid-content>.pa-metric,.pa-grid-seo>.pa-metric,.pa-grid-media>.pa-metric{grid-column:span 6}.pa-grid-seo>.pa-metric:last-child{grid-column:1/-1}.pa-metric{padding:10px;grid-template-rows:minmax(34px,auto) auto minmax(14px,auto) 1fr}.pa-metric strong{font-size:22px}.pa-controls label{flex:1 1 125px}.pa-controls input,.pa-controls select{width:100%;min-width:0}.pa-controls .pa-refresh{flex:1 1 100%}.pa-chart-grid,.pa-mode-seo .pa-chart-grid{grid-template-columns:1fr}.pa-alert-list{grid-template-columns:1fr}.pa-period{gap:5px}.pa-period span{width:100%}}
 @media(max-width:360px){.pa-heading{align-items:flex-start}.pa-open-button{width:100%}.pa-tabs button{padding:7px}.pa-metric{padding:8px}.pa-metric span{font-size:11px}}
+
+/* Analytics toolbar: global labels have a 17px bottom margin; reset it here.
+   All controls occupy the same 42px baseline, irrespective of language. */
+.pa-panel{container-type:inline-size;container-name:analytics}
+.pa-panel .pa-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(142px,.65fr);align-items:end;gap:10px}
+.pa-panel .pa-controls.has-scope{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(142px,.65fr)}
+.pa-panel .pa-controls.has-department{grid-template-columns:minmax(260px,1.65fr) minmax(145px,1fr) minmax(142px,.75fr)}
+.pa-panel .pa-controls.has-department.has-scope{grid-template-columns:minmax(260px,1.65fr) minmax(145px,1fr) minmax(145px,1fr) minmax(142px,.75fr)}
+.pa-panel .pa-controls .pa-control-field{display:grid;grid-template-rows:18px 42px;gap:5px;align-content:end;margin:0;padding:0;min-width:0;max-width:none;width:100%;align-self:end}
+.pa-panel .pa-field-label{display:block;font-size:12px;font-weight:700;color:#536b83;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pa-panel .pa-controls input,.pa-panel .pa-controls select,.pa-panel .pa-controls .pa-refresh,.pa-panel .pa-controls .pa-tabs{box-sizing:border-box;width:100%;height:42px;min-height:42px;max-height:42px;min-width:0;margin:0;align-self:end}
+.pa-panel .pa-controls input,.pa-panel .pa-controls select{padding:0 10px;line-height:normal}
+.pa-panel .pa-controls .pa-tabs{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.65fr) minmax(0,1fr);gap:3px;padding:3px;align-items:stretch}
+.pa-panel .pa-controls .pa-tabs button{height:36px;min-height:0;max-height:36px;min-width:0;margin:0;padding:0 5px;line-height:1.25;font-size:11px;white-space:normal;overflow-wrap:normal}
+.pa-panel .pa-controls .pa-refresh{display:flex;justify-content:center;gap:6px;padding:0 10px;line-height:1.25}
+@container analytics (max-width: 760px){
+ .pa-panel .pa-controls.has-department{grid-template-columns:minmax(0,1fr) minmax(130px,.75fr)}
+ .pa-panel .pa-controls.has-department.has-scope{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(130px,.75fr)}
+ .pa-panel .pa-controls.has-department .pa-control-department{grid-column:1/-1}
+}
+@container analytics (max-width: 450px){
+ .pa-panel .pa-controls,.pa-panel .pa-controls.has-department{grid-template-columns:minmax(0,1fr)}
+ .pa-panel .pa-controls.has-scope,.pa-panel .pa-controls.has-department.has-scope{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pa-panel .pa-controls .pa-refresh{grid-column:1/-1}
+ .pa-panel .pa-controls .pa-tabs button{font-size:11px}
+}
