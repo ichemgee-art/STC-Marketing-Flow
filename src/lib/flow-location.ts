@@ -15,6 +15,7 @@ export type FlowLocation = {
   review?:boolean;
   task?:string;
 };
+export const supportsTaskDialog=(view:FlowView)=>["home","tasks","analytics","alerts","reviews","accounts","reports"].includes(view);
 const NAV_KEY="stc:location:v4:";
 const params=["flow","person","section","month","tab","review","task"] as const;
 const validSlug=(s:string|null):s is string=>!!s&&s.length<=128&&/^[a-z0-9_-]+$/i.test(s);
@@ -30,11 +31,12 @@ export function parseFlowLocation(search:URLSearchParams):FlowLocation {
        section==="evidence"||section==="archive")location.section=section;
     if(validMonth(month))location.month=month;
   }else if(view==="tasks"){
-    const tab=search.get("tab"),task=search.get("task");
+    const tab=search.get("tab");
     if(validSlug(tab))location.tab=tab;
-    if(validSlug(task))location.task=task;
     if(search.get("review")==="1")location.review=true;
   }
+  const task=search.get("task");
+  if(supportsTaskDialog(view)&&validSlug(task))location.task=task;
   return location;
 }
 export function getFlowLocation(userId:string):FlowLocation {
@@ -59,8 +61,8 @@ export function setFlowLocation(userId:string,location:FlowLocation,action:"repl
   }else if(location.view==="tasks"){
     if(location.tab&&location.tab!=="all")url.searchParams.set("tab",location.tab);
     if(location.review)url.searchParams.set("review","1");
-    if(location.task)url.searchParams.set("task",location.task);
   }
+  if(supportsTaskDialog(location.view)&&location.task)url.searchParams.set("task",location.task);
   const destination=url.pathname+url.search+url.hash;
   if(action==="push")window.history.pushState({...window.history.state,stcLocation:true},"",destination);
   else window.history.replaceState({...window.history.state,stcLocation:true},"",destination);

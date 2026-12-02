@@ -20,6 +20,7 @@ export default function WorkspaceFrame({member,groups,active,title,onNavigate,on
  const [mobileOpen,setMobileOpen]=useState(false),[collapsed,setCollapsed]=useState(false);
  const menu=useRef<HTMLButtonElement|null>(null),first=useRef<HTMLButtonElement|null>(null);
  useEffect(()=>{setMobileOpen(false);},[active,member.id]);
+ useEffect(()=>{if(!mobileOpen)return;const media=window.matchMedia("(min-width:821px)");const close=()=>{if(media.matches)setMobileOpen(false);};media.addEventListener("change",close);return()=>media.removeEventListener("change",close);},[mobileOpen]);
  useEffect(()=>{if(!mobileOpen)return;first.current?.focus();const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setMobileOpen(false);menu.current?.focus();}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key);},[mobileOpen]);
  const role=member.role==="manager"?"الإدارة":member.shared_team?"حساب التيم المشترك":"عضو الفريق";
  return <div className={"wf-shell"+(collapsed?" wf-collapsed":"")}>
@@ -30,5 +31,5 @@ export default function WorkspaceFrame({member,groups,active,title,onNavigate,on
    <button type="button" className="wf-collapse" aria-label={collapsed?"توسيع القائمة":"تصغير القائمة"} title={collapsed?"توسيع القائمة":"تصغير القائمة"} onClick={()=>setCollapsed(v=>!v)}><PanelRightClose size={18}/><span>تصغير القائمة</span></button>
    <nav className="wf-nav">{groups.map((g,i)=><div className="wf-nav-group" key={g.title}><h2>{g.title}</h2>{g.items.map((item,j)=>{const Icon=item.icon;return <button ref={i===0&&j===0?first:undefined} type="button" key={item.id} className={"wf-nav-item"+(active===item.id?" is-active":"")} title={item.label} aria-label={item.label} aria-current={active===item.id?"page":undefined} onClick={()=>{setMobileOpen(false);onNavigate(item);}}><Icon size={19}/><span className="wf-nav-label">{item.label}</span>{!!item.count&&<bdi className="wf-count">{item.count}</bdi>}</button>;})}</div>)}</nav>
    <footer className="wf-side-footer"><div className="wf-user"><span className="wf-avatar">{member.display_name.charAt(0).toUpperCase()}</span><div><b data-no-translate>{member.display_name}</b><small>{role}</small></div></div><button type="button" className="wf-logout" aria-label="تسجيل خروج" title="تسجيل خروج" onClick={onLogout}><LogOut size={18}/><span>تسجيل خروج</span></button></footer>
-  </aside><div className="wf-content">{children}</div></div>;
+  </aside><div className="wf-content" inert={mobileOpen}>{children}</div></div>;
 }

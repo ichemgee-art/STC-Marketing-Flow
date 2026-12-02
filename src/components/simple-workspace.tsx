@@ -24,7 +24,7 @@ import { readableError, createRefreshScheduler } from "@/lib/workspace-quality";
 import {loadPages} from "@/lib/load-pages";
 import {groupTasksByDate, taskDayLabel} from "@/lib/task-date-groups";
 import { confirmInCurrentLanguage } from "./app-language-provider";
-import { clearFlowLocation, getFlowLocation, setFlowLocation } from "@/lib/flow-location";
+import { clearFlowLocation, getFlowLocation, setFlowLocation, supportsTaskDialog } from "@/lib/flow-location";
 import type { Task, Member, Notice, Attachment, Comment } from "@/lib/domain";
 import SeoWorkspace, { clearSeoDataCache } from "./seo-workspace";
 import MediaBuyerWorkspace, { clearMediaBuyerCache } from "./media-buyer-workspace";
@@ -365,11 +365,9 @@ export default function SimpleWorkspace(){
   const [flowFilter,setFlowFilter]=useState<FlowFilter>("all");
   const [taskSearch,setTaskSearch]=useState("");
   const [queueError,setQueueError]=useState("");
-  const [managerSection,setManagerSection]=useState<"content"|"seo"|"media">("content");
   const [tab,setCurrentTab]=useState("all"),[reviewOnly,setReviewOnly]=useState(false);
   const [selected,setSelected]=useState<Task|null>(null),[creating,setCreating]=useState(false);
   const [showNotices,setShowNotices]=useState(false),[online,setOnline]=useState(false);
-  const [reviewExpanded,setReviewExpanded]=useState(false);
   const [taskLimit,setTaskLimit]=useState(24);
   const [noticeLimit,setNoticeLimit]=useState(40);
   const noticeRef=useRef<HTMLElement|null>(null);
@@ -406,10 +404,10 @@ export default function SimpleWorkspace(){
       clearStorageManagerCache();clearSeoDataCache();clearMediaBuyerCache();
       setMember(null);setTeam([]);setTasks([]);setNotices([]);
       setMainView("home");setSeoPeople([]);setMediaPeople([]);setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setStorageAccess(false);
-      setSeoPending({});setSeoReviews([]);setMediaPending(0);setFlowFilter("all");setReviewExpanded(false);setShowNotices(false);setTaskLimit(24);
+      setSeoPending({});setSeoReviews([]);setMediaPending(0);setFlowFilter("all");setShowNotices(false);setTaskLimit(24);
       pendingTaskId.current=null;setSelected(null);return;
     }
-    setMember(null);setSelected(null);setCreating(false);setShowNotices(false);setTaskSearch("");setQueueError("");setSeoPending({});setSeoReviews([]);setMediaPending(0);setManagerSection("content");
+    setMember(null);setSelected(null);setCreating(false);setShowNotices(false);setTaskSearch("");setQueueError("");setSeoPending({});setSeoReviews([]);setMediaPending(0);
     const prev=cache.get(userId);
     if(prev && Date.now()-prev.updatedAt<TASK_CACHE_TTL_MS){
       setTasks(prev.tasks);setTeam(prev.team);setNotices(prev.notices);
@@ -424,7 +422,7 @@ export default function SimpleWorkspace(){
     setMainView(last.view);
     setCurrentTab(last.view==="tasks"?(last.tab||"all"):"all");
     setReviewOnly(last.view==="tasks"&&!!last.review);
-    pendingTaskId.current=last.view==="tasks"?last.task||null:null;
+    pendingTaskId.current=last.task||null;
     setSeoView(last.view==="seo"?last.person||null:null);
     setMediaView(last.view==="media");
     setStorageView(last.view==="storage");
@@ -574,17 +572,6 @@ export default function SimpleWorkspace(){
   useEffect(()=>{setNoticeCount("tasks",unread);return()=>setNoticeCount("tasks",0);},[unread]);
   const reviewCount=reviewTasks.length+seoReviews.length+mediaPending;
   useEffect(()=>{setTaskLimit(24);},[userId,tab,flowFilter,reviewOnly,taskSearch]);
-  useEffect(()=>{
-    if(!userId)return;
-    try{
-      const saved=sessionStorage.getItem("stc:ux:manager-section:"+userId);
-      if(saved==="content"||saved==="seo"||saved==="media")setManagerSection(saved);
-    }catch{}
-  },[userId]);
-  function selectManagerSection(section:"content"|"seo"|"media"){
-    setManagerSection(section);
-    try{if(userId)sessionStorage.setItem("stc:ux:manager-section:"+userId,section);}catch{}
-  }
   function changeFilter(value:FlowFilter){
     setFlowFilter(value);
     if(userId)try{sessionStorage.setItem("stc-flow-2:filter:"+userId,value);}catch{}
@@ -599,20 +586,19 @@ export default function SimpleWorkspace(){
     }
   }
   function openTask(task:Task){
-    setMainView("tasks");setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setSelected(task);
-    if(userId)setFlowLocation(userId,{view:"tasks",tab,review:reviewOnly,task:task.id},"push");
+    const origin=supportsTaskDialog(mainView)?mainView:"home";
+    setMainView(origin);setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setSelected(task);
+    if(userId)setFlowLocation(userId,{view:origin,tab,review:reviewOnly,task:task.id},"push");
   }
   function closeTask(){
     setSelected(null);pendingTaskId.current=null;
-    if(userId)setFlowLocation(userId,{view:"tasks",tab,review:reviewOnly});
+    if(userId)setFlowLocation(userId,{view:supportsTaskDialog(mainView)?mainView:"home",tab,review:reviewOnly});
   }
   function enterSeo(slug:string,section?:"metrics",month?:string){
-    if(manager)selectManagerSection("seo");
     setMainView("seo");setSeoView(slug);setMediaView(false);setStorageView(false);setWeeklyView(false);setSelected(null);
     if(userId)setFlowLocation(userId,{view:"seo",person:slug,section,month},"push");
   }
   function enterMedia(){
-    if(manager)selectManagerSection("media");
     setMainView("media");setMediaView(true);setSeoView(null);setStorageView(false);setWeeklyView(false);setSelected(null);
     if(userId)setFlowLocation(userId,{view:"media"},"push");
   }
@@ -627,6 +613,7 @@ export default function SimpleWorkspace(){
   }
   function returnToTasks(){
     setMainView("tasks");setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);
+    window.scrollTo({top:0,behavior:"instant"});
     if(userId)setFlowLocation(userId,{view:"tasks",tab,review:reviewOnly},"push");
     void refresh();
   }
@@ -657,7 +644,7 @@ export default function SimpleWorkspace(){
       setSeoView(saved.view==="seo"?saved.person||null:null);
       setCurrentTab(saved.view==="tasks"?saved.tab||"all":"all");
       setReviewOnly(saved.view==="tasks"&&!!saved.review);
-      const id=saved.view==="tasks"?saved.task:null;
+      const id=saved.task||null;
       setSelected(id?tasks.find(t=>t.id===id)||null:null);
       if(id&&!tasks.some(t=>t.id===id))pendingTaskId.current=id;
     };
@@ -693,16 +680,14 @@ export default function SimpleWorkspace(){
   const title=groups.flatMap(g=>g.items).find(i=>i.id===active)?.label||"مساحة العمل";
   function navigate(item:NavItem){
     setSelected(null);pendingTaskId.current=null;setShowNotices(false);setCreating(false);
+    if(active!==item.id)window.scrollTo({top:0,behavior:"instant"});
     if(item.view==="seo"&&item.person){if(active!==item.id)enterSeo(item.person);return;}
     if(item.view==="media"){if(active!==item.id)enterMedia();return;}
     if(item.view==="storage"){if(active!==item.id)enterStorage();return;}
     if(item.view==="weekly"){if(active!==item.id)enterWeekly();return;}
     if(active===item.id)return;
     setSeoView(null);setMediaView(false);setStorageView(false);setWeeklyView(false);setMainView(item.view);
-    if(item.view==="tasks")selectManagerSection("content");
-    if(item.view==="reviews")setReviewExpanded(true);
     if(userId)setFlowLocation(userId,item.view==="tasks"?{view:"tasks",tab,review:reviewOnly}:{view:item.view},"push");
-    window.scrollTo({top:0,behavior:"instant"});
   }
   const frame=(child:React.ReactNode)=><WorkspaceFrame member={member} groups={groups} active={active} title={title} onNavigate={navigate} onLogout={()=>void logout()}>{child}</WorkspaceFrame>;
   if(view==="weekly"&&manager)return frame(<WeeklyReports key={member.id} member={member} onBack={returnToTasks}/>);
@@ -713,12 +698,12 @@ export default function SimpleWorkspace(){
   const department=assignedSeo?"seo":assignedMedia?"media":"content";
   const reportPeople=manager||sharedTeam?people.map(p=>({id:p.id,name:p.display_name})):[{id:member.id,name:member.display_name}];
   const analyticsMode=manager?"manager":department;
-  const openFiltered=(f:FlowFilter)=>{selectManagerSection("content");choose("all");changeFilter(f);setTaskSearch("");};
+  const openFiltered=(f:FlowFilter)=>{choose("all");changeFilter(f);setTaskSearch("");};
   const recent=tasks.filter(t=>!t.deleted_at).slice().sort((a,b)=>b.updated_at.localeCompare(a.updated_at)).slice(0,4);
   return frame(<div className="easy-shell wf-main-shell">
      <header className="easy-header wf-topbar"><div className="wf-page-heading"><small>STC Flow / <span>{title}</span></small><strong>{title}</strong></div>
        <div className="easy-header-buttons">{(manager||assignedSeo||assignedMedia)&&<DepartmentNotices memberId={member.id} onOpen={n=>{if(n.department==="media")enterMedia();else{const p=seoPeople.find(p=>p.id===n.profile_id);if(p)enterSeo(p.slug,n.kind==="waiting_review"?"metrics":undefined,n.month_key||undefined);}}}/>}<span className={online?"easy-online":"easy-offline"}>{online?"متصل":"بيوصل…"}</span>
-         <button ref={bellRef} className="easy-icon easy-bell" aria-expanded={showNotices} aria-controls="stc-notices-panel" onClick={()=>setShowNotices(v=>!v)} aria-label="الإشعارات" title="الإشعارات"><Bell size={21}/>{unread>0&&<i>{unread}</i>}</button>
+         <button ref={bellRef} className="easy-icon easy-bell" aria-expanded={showNotices||view==="alerts"} aria-controls="stc-notices-panel" onClick={()=>{if(view==="alerts")noticeRef.current?.scrollIntoView({block:"start"});else setShowNotices(v=>!v);}} aria-label="الإشعارات" title="الإشعارات"><Bell size={21}/>{unread>0&&<i>{unread}</i>}</button>
          {manager&&<button className="easy-btn easy-btn--navy wf-create" onClick={()=>setCreating(true)}><Plus size={18}/> تاسك جديد</button>}
        </div>
      </header>
@@ -792,13 +777,13 @@ export default function SimpleWorkspace(){
       {visible.length>taskLimit&&<button className="stc-show-more" type="button" onClick={()=>setTaskLimit(n=>n+24)}>عرض المزيد ({visible.length-taskLimit})</button>}
       {!visible.length&&<div className="easy-empty"><ListTodo size={34}/><h3>{query?"مفيش نتائج للبحث":flowFilter!=="all"?"مفيش تاسكات في الحالة دي":reviewOnly?"مفيش تاسكات مستنية مراجعتك":manager?"لسه مفيش تاسكات هنا":"لسه مفيش تاسكات عندك"}</h3><p>{query?"جرّب كلمة بحث تانية.":flowFilter!=="all"?"اختار حالة تانية أو اعرض الكل.":reviewOnly?"كل التسليمات متراجعة دلوقتي.":manager?"ابعتِ تاسك جديد وهيظهر هنا.":"أول ما ناردين تبعتلك تاسك هتلاقيه هنا."}</p></div>}
       </section>}
-    </main>
-    {showNotices&&<aside ref={noticeRef} id="stc-notices-panel" aria-label="الإشعارات" className="easy-notifications"><div className="easy-notification-top"><strong>الإشعارات {unread>0?"("+unread+" جديد)":""}</strong><button className="easy-icon" aria-label="إغلاق الإشعارات" onClick={()=>{setShowNotices(false);bellRef.current?.focus();}}><X size={18}/></button></div>
+    {(showNotices||view==="alerts")&&<aside ref={noticeRef} id="stc-notices-panel" aria-label="الإشعارات" className={view==="alerts"?"wf-section wf-notice-page":"easy-notifications"}><div className="easy-notification-top"><strong>الإشعارات {unread>0?"("+unread+" جديد)":""}</strong>{view!=="alerts"&&<button className="easy-icon" aria-label="إغلاق الإشعارات" onClick={()=>{setShowNotices(false);bellRef.current?.focus();}}><X size={18}/></button>}</div>
       {!notices.length&&<p>مفيش إشعارات لسه.</p>}
       {notices.slice(0,noticeLimit).map(n=><button key={n.id} className={"easy-notification "+(!n.read_at?"unread":"")} onClick={()=>void clickNotice(n)}><b>{n.kind==="waiting_review"?"تاسك مستني مراجعتك":n.kind==="approved"?"تم الاعتماد":n.kind==="changes_requested"?"مطلوب تعديل":n.kind==="deleted"?"التاسك اتمسح":n.kind==="updated"?"التاسك اتعدل":"تحديث جديد"}</b><span>{n.actor_name?n.actor_name+" · ":""}{n.task_title||tasks.find(t=>t.id===n.task_id)?.title||"تاسك"}</span><small>{new Date(n.created_at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"})}</small></button>)}
       {notices.length>noticeLimit&&<button className="easy-read-all" onClick={()=>setNoticeLimit(n=>n+40)}>عرض المزيد</button>}
       {unread>0&&<button className="easy-read-all" onClick={()=>void(async()=>{const r=await supabase.from("stc_notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",member.id).is("read_at",null);if(r.error)setErr(r.error.message);else await refresh();})()}><CheckCheck size={17}/> علّمي الكل مقروء</button>}
-    </aside>}
+    </aside>} 
+    </main>
     {selected&&member&&<TaskDialog key={selected.id} task={selected} member={member} team={team} close={closeTask} refresh={refresh} notify={announce}/>}
     {creating&&member&&<CreateDialog people={people} initial={tab} memberId={member.id} close={()=>setCreating(false)} refresh={refresh} notify={announce}/>}
   </div>);
