@@ -4,7 +4,7 @@ import {localizedSections,type ReportLanguage} from "./weekly-report-language";
 export type ReportHour={work_date:string;start_minutes:number;end_minutes:number;activities:string};
 export type ReportAchievement={work_date:string;title:string;unit:string;qualitative?:boolean;done_count:number;note:string};
 import {companyReportMonth,companyMonthRange,type ReportPeriod} from "./report-period";
-import {formatReportClock} from "./report-clock";
+import {formatReportClock,formatReportEndClock} from "./report-clock";
 import {reportBrands,reportBrandTitle,type ReportBrand,type ReportLogo} from "./report-branding";
 type Report={profileName:string;brand:string;monthKey:string;hours:ReportHour[];done:ReportAchievement[];period?:ReportPeriod;hoursOnly?:boolean;logos?:ReportLogo[];lang?:ReportLanguage};
 export function monthBounds(month:string){return companyMonthRange(month);}
@@ -55,7 +55,7 @@ export function buildSeoMonthlyWorkbook(report:Report){
  const prefix=(title:string,labels:string[])=>[[c(title,1)],[c(report.profileName+" | "+report.brand+" | "+period.label)],[c(L("إجمالي ساعات الفترة")),c(total/1440,5)],header(labels.map(L))];
  const brandTitle=reportBrandTitle(reportBrands([report.brand]));
  const detail=prefix(brandTitle+" | "+L("فترات العمل"),["التاريخ","من الساعة","إلى الساعة","مدة الفترة","الأعمال المنفذة"]);
- for(const h of hours)detail.push([day(h.work_date),c(formatReportClock(h.start_minutes,lang)),c(formatReportClock(h.end_minutes,lang)),duration(h.end_minutes-h.start_minutes),c(h.activities)]);
+ for(const h of hours)detail.push([day(h.work_date),c(formatReportClock(h.start_minutes,lang)),c(formatReportEndClock(h.end_minutes,lang)),duration(h.end_minutes-h.start_minutes),c(h.activities)]);
  const daily=prefix(brandTitle+" | "+L("ملخص التقرير"),["التاريخ","إجمالي ساعات اليوم","عدد الفترات","الأعمال المسجلة",...(report.hoursOnly?[]:["عدد سجلات Done"])]);
  for(const date of days){const rows=hours.filter(h=>h.work_date===date);daily.push([day(date),duration(rows.reduce((n,h)=>n+h.end_minutes-h.start_minutes,0)),c(rows.length),c(rows.map(h=>h.activities).join("\n")),...(report.hoursOnly?[]:[c(done.filter(h=>h.work_date===date&&h.done_count>0).length)])]);}
  const achievements=prefix(brandTitle+" | "+L("الإنجازات المسجلة Done"),["التاريخ","التارجت","المنفذ","حالة التنفيذ","الملاحظات"]);
