@@ -1,4 +1,5 @@
 import {inReportPeriod,cairoDate,type ReportPeriod} from "./report-period";
+import {workCategoryArabic} from "./work-categories";
 export type ContentTask={id:string;title:string;description?:string|null;status:string;created_at:string;updated_at:string;due_date?:string|null;submission_note?:string|null;review_note?:string|null;text_deliverables?:string[]|null;report_brand?:string|null;report_category?:string|null;actual_quantity?:number|null;requested_quantity?:number|null};
 type Activity={task_id:string;created_at:string};
 type TaskEvent=Activity&{action:string;details?:{after?:Partial<ContentTask>|null}|null};
@@ -6,7 +7,7 @@ type Comment=Activity&{body:string};
 type File=Activity&{filename:string};
 export const CONTENT_HEADERS=["التاسك","التفاصيل","تاريخ التكليف","موعد التسليم","الحالة"];
 const status:Record<string,string>={todo:"لم يبدأ",in_progress:"جاري التنفيذ",tomorrow:"مؤجل للغد",waiting_review:"بانتظار المراجعة",changes_requested:"مطلوب تعديل",approved:"تم الاعتماد"};
-const category:Record<string,string>={design:"تصميم",video:"فيديو",ai_video:"فيديو AI",ai_image:"صور AI",caption:"كابشن",content:"كونتنت",datasheet:"نشرة فنية",photo:"تصوير",software_development:"تطوير وتعديل الأنظمة",other:"أخرى"};
+const category=workCategoryArabic;
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 const date=(v:string)=>cairoDate(v).split("-").reverse().join("/");
 const statusLabel=(v:string)=>status[v]||"غير محددة";
