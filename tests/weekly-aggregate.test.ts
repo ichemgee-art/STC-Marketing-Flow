@@ -11,7 +11,7 @@ test("weekly SEO target ratio uses correct company cycle, full monthly quota, an
  const report=makeWeeklyReport(s,"stc",period,{},"","","seo");assert.equal(report.sections.length,2);assert.equal(report.sections[1].chart,"seo-target");assert.equal(report.sections[0].rows.length,2);
 });
 
-test("weekly counts use approval snapshot not subsequent task metadata",()=>{const snap={report_brand:"stc",report_category:"design",actual_quantity:7};const s={...source,tasks:[],events:[{task_id:"removed",action:"approved",created_at:"2026-11-22T12:00:00Z",details:{after:snap}}]};assert.equal(weeklyTotals(s,"stc",period).rows[0].total,7);});
+test("weekly counts use approval snapshot not subsequent task metadata",()=>{const snap={report_brand:"stc",report_category:"design",actual_quantity:7};const s={...source,tasks:[{id:"active",report_brand:"ichem",report_category:"video",actual_quantity:99,updated_at:"2026-11-28T12:00:00Z"}],events:[{task_id:"active",action:"approved",created_at:"2026-11-22T12:00:00Z",details:{after:snap}}]};assert.equal(weeklyTotals(s,"stc",period).rows[0].total,7);});
 
 test("historical media numbers use the saved revision rather than a later edit",()=>{const s={...source,submissions:[{brief_id:"m",results:"50 leads",updated_at:"2026-11-29T12:00:00Z"}],mediaHistory:[{brief_id:"m",snapshot:{brief_id:"m",results:"20 leads",updated_at:"2026-11-23T12:00:00Z"},archived_at:"2026-11-29T12:00:00Z"}]};assert.equal(weeklyCampaigns(s,"stc",period)[0].result?.results,"20 leads");});
 

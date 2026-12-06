@@ -42,13 +42,13 @@ export function carryoverFromArchives(archives:readonly {payload:WeeklyPayload;c
  return out;
 }
 export type CategoryTotal={key:string;label:string;total:number};
-/** Always show the same ten categories, including zero counts. */
+/** Use canonical category order internally; presentation hides unused categories. */
 export function completeCategoryRows(rows:readonly CategoryTotal[]):CategoryTotal[]{
  const map=new Map(rows.map(r=>[r.key,r.total]));
  return workCategories.map(([key,,label])=>({key,label,total:map.get(key)||0}));
 }
 export function weeklyUsageRows(rows:CategoryTotal[],carry:Carryover={}){
- return completeCategoryRows(rows).map(r=>({...r,newTotal:r.total,carried:carry[r.key]||0,total:r.total+(carry[r.key]||0)}));
+ return completeCategoryRows(rows).map(r=>({...r,newTotal:r.total,carried:carry[r.key]||0,total:r.total+(carry[r.key]||0)})).filter(r=>r.total>0);
 }
 export type Allocations=Record<string,Allocation>;
 export const emptyAllocation:Allocation={published:"",next:"",unused:""};
@@ -60,6 +60,9 @@ export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod
  for(const approved of approvals){
   if(seen.has(approved.task_id))continue;seen.add(approved.task_id);
   const current=currentById.get(approved.task_id),snap=approved.details?.after;
+  // Live reports exclude removed tasks even when their immutable approval event remains.
+  // Saved report snapshots are intentionally unchanged.
+  if(!current||current.deleted_at)continue;
   // An explicit historical snapshot is authoritative, even when it is incomplete.
   // Legacy events without a snapshot can use a current row only if there is no
   // recorded later update; never borrow quantities from a later correction.
@@ -70,7 +73,7 @@ export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod
   const category=t.report_category;
   totals[category]=(totals[category]||0)+Number(t.actual_quantity);
  }
- return {rows:completeCategoryRows(Object.entries(totals).map(([key,total])=>({key,label:cats[key],total}))).filter(r=>Object.prototype.hasOwnProperty.call(totals,r.key)),missing,unknown};
+ return {rows:completeCategoryRows(Object.entries(totals).map(([key,total])=>({key,label:cats[key],total}))).filter(r=>r.total>0),missing,unknown};
 }
 export function allocationValues(total:number,entry:Allocation=emptyAllocation){
  const values=[entry.published,entry.next,entry.unused].map(v=>v.trim()===""?0:Number(v));
@@ -114,7 +117,7 @@ export const formatSeoDuration=(minutes:number)=>Math.floor(minutes/60)+":"+Stri
 export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,posts:Record<string,string>,whatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
  const {rows,missing,unknown}=weeklyTotals(source,brand,period);
  const hasContent=department==="all"||department==="content";
- const achievements:WeeklyRow[]=completeCategoryRows(rows).map(r=>[r.label,r.total]);
+ const achievements:WeeklyRow[]=rows.map(r=>[r.label,r.total]);
  const hasCarry=Object.values(carry).some(n=>n>0);
  const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry).map(r=>{const a=allocationValues(r.total,allocations[r.key]);if(!a.valid)throw Error("Invalid allocation");return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining]:[r.label,r.total,...a.values,a.remaining];}):[];
  const seoRows:WeeklyRow[]=weeklySeo(source,brand,period).map(r=>[r.date,r.activities.join("\n"),formatSeoDuration(r.minutes)]);
