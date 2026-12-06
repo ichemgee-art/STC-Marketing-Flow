@@ -99,6 +99,7 @@ const EN_ENTRIES: [string,string][] = [
   ["تقارير التاسكات والكميات المعتمدة.","Task reports and approved quantities."],
   ["التقارير التنفيذية الأسبوعية حسب القسم والشركة.","Weekly reports by department and company."],
   ["فتح التقارير الرسمية","Open official reports"],
+  ["اعتمادات بدون شركة محددة (كل الشركات):","Approvals without a valid brand (all brands):"],["اعتمادات بدون نوع أو كمية صحيحة (الشركة المختارة):","Approvals without a valid category or quantity (selected brand):"],["الأنواع العشرة مرتبطة بقائمة إضافة التاسك. الصفر يعني لا توجد كمية معتمدة مسجلة لهذا النوع في الفترة.","All ten categories match task creation. Zero means no approved quantity is recorded for that category in this period."],
   // Core and statuses
   ["العربية","Arabic"],["الإنجليزية","English"],["اللغة","Language"],
   ["الكل","All"],["كل","All"],["الكل","All"],["عرض الكل","Show all"],
