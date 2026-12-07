@@ -1,5 +1,5 @@
 import {reportLabel,departmentRow} from "./report-localization";
-import {localizedSections,type ReportLanguage} from "./weekly-report-language";
+import {localizedSections,visibleWeeklySections,type ReportLanguage} from "./weekly-report-language";
 /** Browser XLSX export: all user-supplied strings are literal inline cells, never formulas. */
 export type ReportHour={work_date:string;start_minutes:number;end_minutes:number;activities:string};
 export type ReportAchievement={work_date:string;title:string;unit:string;qualitative?:boolean;done_count:number;note:string};
@@ -110,7 +110,7 @@ export function buildDepartmentWorkbook(reports:DepartmentSheet[],logos:ReportLo
 
 import type {WeeklyPayload} from "./weekly-report";
 export function buildWeeklyWorkbook(report:WeeklyPayload,logo:Uint8Array,lang:ReportLanguage="en"){
- const names=[...report.sections.map((s,i)=>s.title.includes("Team Achievements")?"Achievements":s.title.includes("Utilization")?"Utilization":s.title.includes("Social Media")?"Social media":s.chart==="seo-target"?"SEO targets":s.title.includes("SEO")?"SEO daily":s.title.includes("Campaigns")?"Campaigns":s.title.includes("WhatsApp")?"WhatsApp":s.title==="Data quality"?"Data quality":"Section "+(i+1)),"Report notes"];
+ const names=[...visibleWeeklySections(report).map((s,i)=>s.title.includes("Team Achievements")?"Achievements":s.title.includes("Utilization")?"Utilization":s.title.includes("Social Media")?"Social media":s.chart==="seo-target"?"SEO targets":s.title.includes("SEO")?"SEO daily":s.title.includes("Campaigns")?"Campaigns":s.title==="Data quality"?"Data quality":"Section "+(i+1)),"Report notes"];
  const sections=[...localizedSections(report,lang),{title:lang==="ar"?"ملاحظات التقرير":"Report notes",headers:lang==="ar"?["إعداد","الوظيفة","ملاحظات"]:["Prepared by","Role","Notes"],rows:[["Nardine Gamal","Marketing Manager",report.notes]]}];
  const sheets=sections.map(section=>sheet([[c(section.title,1)],[c(report.brand==="stc"?"STC":"iChem")],[c(report.first+" — "+report.last) ],header(section.headers),...section.rows.map(row=>row.map(v=>c(v)))],section.headers.map((_,i)=>i===2?55:28),lang));
  const png=new DataView(logo.buffer,logo.byteOffset,logo.byteLength);const width=logo.byteLength>=24?png.getUint32(16):1,height=logo.byteLength>=24?png.getUint32(20):1;const scale=Math.min(1100000/Math.max(1,width),450000/Math.max(1,height));const cx=Math.max(1,Math.round(width*scale)),cy=Math.max(1,Math.round(height*scale));
