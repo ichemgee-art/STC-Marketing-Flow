@@ -5,8 +5,10 @@ const words:Record<string,string>={"01 — Team Achievements":"١ — إنجاز
 Object.assign(words,{"Carried from previous week":"مرحّل من الأسبوع السابق","Available quantity":"إجمالي المتاح","Actual spend":"المصروف الفعلي","Result count":"عدد النتائج","Result type":"نوع النتيجة","Content":"المحتوى","07 — SEO Monthly Target Performance":"أداء التارجت الشهري خلال الفترة","Reporting month":"شهر العمل","Target":"التارجت","Monthly target":"المطلوب شهريًا","Completed in period":"المنفذ خلال الفترة","Monthly target achieved (%)":"نسبة التارجت الشهري (%)","Work recorded":"تم تسجيل تنفيذ","No work recorded":"لم يسجل تنفيذ","Hours worked (h:mm)":"ساعات العمل (ساعة:دقيقة)","Completed quantity":"إجمالي المنفذ","Published / used":"تم النشر أو الاستخدام","Next week":"الأسبوع القادم","Unused":"غير مستخدم","Not classified":"لم يحدد بعد","Add New Products":"إضافة منتجات جديدة","Blogs":"المقالات","Optimize Images":"تحسين الصور","Subcategories":"التصنيفات الفرعية"});
 Object.assign(words,Object.fromEntries(workCategories.map(([,ar,en])=>[en,ar])),{"Data quality":"مراجعة جودة البيانات","Approvals without valid brand (all brands)":"اعتمادات بدون شركة محددة (كل الشركات)","Approvals without valid category or quantity (selected brand)":"اعتمادات بدون نوع أو كمية صحيحة (الشركة المختارة)"});
 export function reportWord(value:string,lang:ReportLanguage){return lang==="ar"?words[value]??value:value;}
+/** Retired standalone WhatsApp section is omitted even when viewing old archived reports. Stored snapshots remain unchanged. */
+export const visibleWeeklySections=(report:WeeklyPayload)=>report.sections.filter(s=>!/^(?:\d+\s*[—–-]\s*)?(?:WhatsApp(?: Messages)?|رسائل واتساب)$/i.test(s.title.trim()));
 export function localizedSections(report:WeeklyPayload,lang:ReportLanguage):WeeklySection[]{
- return report.sections.map(section=>{
+ return visibleWeeklySections(report).map(section=>{
  const cols=section.headers.map((h,i)=>["Work type","Category","Status","Platform","Source","Metric"].includes(h)?i:-1).filter(i=>i>=0);
  return {...section,title:reportWord(section.title,lang),headers:section.headers.map(h=>reportWord(h,lang)),rows:section.rows.map(row=>row.map((v,i)=>typeof v==="string"&&(cols.includes(i)||(section.title.includes("SEO")&&(section.headers[i]==="Work"||section.headers[i]==="Target"))||((section.headers[i]==="Quantity"||section.headers[i]==="Count"||section.headers[i]==="Published posts"||section.headers[i]==="Daily budget"||section.headers[i]==="Actual spend"||section.headers[i]==="Result count")&&v==="Not recorded"))?reportWord(v,lang):v))};
  });
@@ -15,7 +17,7 @@ export function localizedSections(report:WeeklyPayload,lang:ReportLanguage):Week
 export function reportGroups(report:WeeklyPayload,lang:ReportLanguage){
  const sections=localizedSections(report,lang);
  const groups=[{title:lang==="ar"?"١. إنجازات الفريق":"1. Team Weekly Achievements",sections:[] as WeeklySection[]},{title:lang==="ar"?"٢. استخدام المخرجات":"2. Deliverables Utilization Details",sections:[] as WeeklySection[]},{title:lang==="ar"?"٣. النشر على منصات التواصل":"3. Social Media Posting",sections:[] as WeeklySection[]}];
- report.sections.forEach((s,i)=>{
+ visibleWeeklySections(report).forEach((s,i)=>{
  const index=s.title.includes("Utilization")?1:s.title.includes("Social Media")?2:0;
  const title=s.title.includes("Team Achievements")||index!==0?"":sections[i].title.replace(/^\d+\s*—\s*/,"");
  groups[index].sections.push({...sections[i],title});

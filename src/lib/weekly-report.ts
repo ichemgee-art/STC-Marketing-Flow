@@ -114,7 +114,7 @@ export function weeklySeoTargets(source:WeeklySource,brand:Brand,period:ReportPe
  return result.sort((a,b)=>a.month.localeCompare(b.month)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
 }
 export const formatSeoDuration=(minutes:number)=>Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0");
-export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,posts:Record<string,string>,whatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
+export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,posts:Record<string,string>,_legacyWhatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
  const {rows,missing,unknown}=weeklyTotals(source,brand,period);
  const hasContent=department==="all"||department==="content";
  const achievements:WeeklyRow[]=rows.map(r=>[r.label,r.total]);
@@ -127,10 +127,9 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
  {title:"02 — Deliverables Utilization",headers:hasCarry?["Work type","Completed quantity","Carried from previous week","Available quantity","Published / used","Next week","Unused","Not classified"]:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified"],rows:usageRows},
  {title:"03 — Social Media Posting",headers:["Platform","Published posts","Source"],rows:platforms.map(p=>[p,posts[p]?.trim()?Number(posts[p]):"Not recorded","Manager entry"])},
  {title:"04 — SEO Achievements",headers:["Date","Work performed","Hours worked (h:mm)"],rows:seoRows},
- {title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Results","Status","Actual spend","Result count","Result type"],rows:mediaRows},
- {title:"06 — WhatsApp",headers:["Metric","Count","Source"],rows:[["Messages",whatsapp.trim()?Number(whatsapp):"Not recorded","Manager entry"]]}];
+ {title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Results","Status","Actual spend","Result count","Result type"],rows:mediaRows}];
  sections.push({title:"07 — SEO Monthly Target Performance",headers:["Reporting month","Target","Monthly target","Completed in period","Monthly target achieved (%)","Status"],rows:weeklySeoTargets(source,brand,period).map(r=>[r.month,r.title,r.required??"—",r.required===null?"—":r.done,r.percent??"—",r.status]),chart:"seo-target"});
- const indices=department==="content"?[0,1,2]:department==="seo"?[3,6]:department==="media"?[4,5]:[0,1,2,3,6,4,5];
+ const indices=department==="content"?[0,1,2]:department==="seo"?[3,5]:department==="media"?[4]:[0,1,2,3,5,4];
  const selectedSections=indices.map(i=>sections[i]);
  if(hasContent&&(missing||unknown))selectedSections.splice(1,0,{title:"Data quality",headers:["Metric","Count"],rows:[["Approvals without valid brand (all brands)",missing],["Approvals without valid category or quantity (selected brand)",unknown]]});
  return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections:selectedSections};
