@@ -84,10 +84,10 @@ function taskDetail(source:WeeklySource,approved:any,t:any,category:string):Week
  const started=submission?events.find(e=>e.action==="in_progress"&&(!assignment||Date.parse(e.created_at)>=Date.parse(assignment.created_at))&&Date.parse(e.created_at)<=Date.parse(submission.created_at)&&e.details?.after?.assignee_id===t.assignee_id):null;
  const elapsed=started&&submission?Math.round((Date.parse(submission.created_at)-Date.parse(started.created_at))/60000):null;
  const assignee=source.team.find(p=>p.id===t.assignee_id),actor=source.team.find(p=>p.id===submission?.actor_id);
- return {category,title:typeof t.title==="string"?t.title:"Not recorded",assignee:assignee?.display_name||"Not recorded",submitter:actor?(actor.shared_team?actor.display_name+" (Shared account)":actor.display_name):"Not recorded",quantity:Number(t.actual_quantity),urgent:t.priority==="high",started:stamp(started?.created_at),submitted:stamp(submission?.created_at),duration:elapsed!==null&&Number.isFinite(elapsed)&&elapsed>=0?formatSeoDuration(elapsed):"Not recorded"};
+ return {category,title:typeof t.title==="string"?t.title:"Not recorded",assignee:assignee?.display_name||"Not recorded",submitter:actor?(actor.shared_team?actor.display_name+" (Shared account)":actor.display_name):"Not recorded",quantity:Number(t.actual_quantity),urgent:category==="urgent",started:stamp(started?.created_at),submitted:stamp(submission?.created_at),duration:elapsed!==null&&Number.isFinite(elapsed)&&elapsed>=0?formatSeoDuration(elapsed):"Not recorded"};
 }
-export const taskDetailHeaders=["Work type","Task","Assigned to","Submitted by account","Completed quantity","Priority","Started (Cairo)","Submitted (Cairo)","Elapsed time (h:mm)"];
-export const taskDetailRow=(d:WeeklyTaskDetail):WeeklyRow=>[cats[d.category],d.title,d.assignee,d.submitter,d.quantity,d.urgent?"Urgent":"Normal",d.started,d.submitted,d.duration];
+export const taskDetailHeaders=["Work type","Task","Assigned to","Submitted by account","Completed quantity","Started (Cairo)","Submitted (Cairo)","Elapsed time (h:mm)"];
+export const taskDetailRow=(d:WeeklyTaskDetail):WeeklyRow=>[cats[d.category],d.title,d.assignee,d.submitter,d.quantity,d.started,d.submitted,d.duration];
 export function allocationValues(total:number,entry:Allocation=emptyAllocation){
  const values=[entry.published,entry.next,entry.unused].map(v=>v.trim()===""?0:Number(v));
  const valid=values.every(v=>Number.isSafeInteger(v)&&v>=0)&&values.reduce((a,b)=>a+b,0)<=total;
@@ -145,6 +145,6 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
  const indices=department==="content"?[0,1,2]:department==="seo"?[3,5]:department==="media"?[4]:[0,1,2,3,5,4];
  const selectedSections=indices.map(i=>sections[i]);
  if(hasContent&&(missing||unknown))selectedSections.splice(1,0,{title:"Data quality",headers:["Metric","Count"],rows:[["Approvals without valid brand (all brands)",missing],["Approvals without valid category or quantity (selected brand)",unknown]]});
- if(hasContent){selectedSections.push({title:"Work details",headers:taskDetailHeaders,rows:details.map(taskDetailRow)});selectedSections.push({title:"Urgent tasks",headers:taskDetailHeaders,rows:details.filter(d=>d.urgent).map(taskDetailRow)});}
+ if(hasContent){selectedSections.push({title:"Work details",headers:taskDetailHeaders,rows:details.filter(d=>!d.urgent).map(taskDetailRow)});selectedSections.push({title:"Urgent tasks",headers:taskDetailHeaders,rows:details.filter(d=>d.urgent).map(taskDetailRow)});}
  return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections:selectedSections};
 }

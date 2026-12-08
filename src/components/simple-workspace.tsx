@@ -51,7 +51,7 @@ const first = (name: string) => name.split(" ")[0] || name;
 function Tile({task,who,manager,sharedTeam,open}:{task:Task;who?:string;manager:boolean;sharedTeam?:boolean;open:()=>void}) {
   const late=!!task.due_date&&task.due_date<cairoDay()&&task.status!=="approved";
   return <button type="button" className={"easy-task easy-task--"+task.status} onClick={open}>
-    <div className="easy-task-head"><span className={"easy-tag easy-tag--"+task.status}>{plannedDue(task,cairoDay())?"جه موعد التنفيذ":stage(task.status)}</span>{task.priority==="high"&&<span className="easy-priority">عاجل – Urgent</span>}</div>
+    <div className="easy-task-head"><span className={"easy-tag easy-tag--"+task.status}>{plannedDue(task,cairoDay())?"جه موعد التنفيذ":stage(task.status)}</span>{task.priority==="high"&&<span className="easy-priority">مستعجلة</span>}</div>
     <h3>{task.title}</h3>
     {task.description&&<p>{task.description}</p>}
     <div className="easy-task-meta">{(manager||sharedTeam)&&<span><UserRound size={15}/>{who||"من التيم"}</span>}<span className={late?"easy-late":""}><CalendarDays size={15}/>{date(task.due_date)}</span></div>
@@ -290,7 +290,7 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
           <label>مين هيعمله؟<select name="assignee" defaultValue={task.assignee_id}>{team.filter(p=>p.role==="member"&&p.active&&!p.shared_team).map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>
           <ReportTaskFields task={task}/>
           <label>الميعاد<input name="due" type="date" defaultValue={task.due_date||""}/></label>
-          <label>الأولوية<select name="priority" defaultValue={task.priority}><option value="normal">عادية</option><option value="high">عاجل – Urgent</option><option value="low">مش مستعجلة</option></select></label>
+          <label>الأولوية<select name="priority" defaultValue={task.priority}><option value="normal">عادية</option><option value="high">مستعجلة</option><option value="low">مش مستعجلة</option></select></label>
           <button type="submit" className="easy-btn easy-btn--navy" disabled={busy}>احفظي التعديل</button>
         </form>}
       </div>}
@@ -338,7 +338,7 @@ function CreateDialog({people,initial,memberId,close,refresh,notify}:{people:Mem
         <ReportTaskFields draft={draft} required/>
         <label>مطلوب منه إيه؟<textarea name="description" rows={3} defaultValue={draft.description||""} placeholder="التفاصيل والتعليمات…"/></label>
         <div className="easy-form-row"><label>ميعاد التسليم<input type="date" name="due" defaultValue={draft.due||""}/></label>
-          <label>الأولوية<select name="priority" defaultValue={draft.priority||"normal"}><option value="normal">عادية</option><option value="high">عاجل – Urgent</option><option value="low">مش مستعجلة</option></select></label>
+          <label>الأولوية<select name="priority" defaultValue={draft.priority||"normal"}><option value="normal">عادية</option><option value="high">مستعجلة</option><option value="low">مش مستعجلة</option></select></label>
         </div>
         <p className="flow-draft-hint"><CheckCircle2 size={15}/> مسودتك بتتحفظ تلقائيًا على الجهاز ده لحد ما تبعتي التاسك.</p>
         <button className="easy-btn easy-btn--navy" type="submit" disabled={busy}><Send size={17}/>{busy?"بنبعت…":"ابعتِ التاسك"}</button>
