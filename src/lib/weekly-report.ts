@@ -48,7 +48,9 @@ export function completeCategoryRows(rows:readonly CategoryTotal[]):CategoryTota
  return workCategories.map(([key,,label])=>({key,label,total:map.get(key)||0}));
 }
 export function weeklyUsageRows(rows:CategoryTotal[],carry:Carryover={},includeEmpty=false){
- return completeCategoryRows(rows).map(r=>({...r,newTotal:r.total,carried:carry[r.key]||0,total:r.total+(carry[r.key]||0)})).filter(r=>includeEmpty||r.total>0);
+ return completeCategoryRows(rows).map(r=>({...r,newTotal:r.total,carried:carry[r.key]||0,total:r.total+(carry[r.key]||0)})).filter(r=>includeEmpty||r.total>0)
+  // Stable ordering: green (new approved work) first, then red, in catalog order within each group.
+  .sort((a,b)=>Number(b.newTotal>0)-Number(a.newTotal>0));
 }
 export type Allocations=Record<string,Allocation>;
 export const emptyAllocation:Allocation={published:"",next:"",unused:""};
