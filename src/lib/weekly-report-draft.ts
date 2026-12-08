@@ -24,7 +24,7 @@ export function readDraft(store:Store|null,id:string,selection:Selection):Draft{
  const allocations:Allocations={};
  if(isObject(v.allocations))for(const [key,row] of Object.entries(v.allocations)){
   if(!isWorkCategory(key)||!isObject(row))continue;
-  allocations[key]={published:typeof row.published==="string"?row.published:"",next:typeof row.next==="string"?row.next:"",unused:typeof row.unused==="string"?row.unused:""};
+  allocations[key]={published:typeof row.published==="string"?row.published:"",next:typeof row.next==="string"?row.next:"",unused:typeof row.unused==="string"?row.unused:"",...(typeof row.note==="string"?{note:row.note}:{})};
  }
  return {allocations,posts:stringMap(v.posts),notes:typeof v.notes==="string"?v.notes:"",selected:Array.isArray(v.selected)?v.selected.filter((s):s is string=>typeof s==="string"):[]};
 }

@@ -102,6 +102,7 @@ const EN_ENTRIES: [string,string][] = [
   ["اعتمادات بدون شركة محددة (كل الشركات):","Approvals without a valid brand (all brands):"],["اعتمادات بدون نوع أو كمية صحيحة (الشركة المختارة):","Approvals without a valid category or quantity (selected brand):"],["بيظهر فقط الشغل المعتمد غير المحذوف خلال الفترة، والمرحّل من الأسبوع السابق إن وجد.","Only approved, non-deleted work in the period and any carryover from the previous week are shown."],
   ["عاجل – Urgent","Urgent"],["تاسكات عاجلة معتمدة","Approved urgent tasks"],["أنواع تم تنفيذها","Work types completed"],["إجمالي المنفذ الجديد","New approved deliverables"],["لا يوجد تنفيذ","No completed work"],["مدة التنفيذ المنقضية:","Elapsed execution time:"],["ملاحظات الإدارة (اختياري)","Management notes (optional)"],["ملاحظات الإدارة","Management notes"],
   ["عاجل","Urgent"],["عاجل بانتظار المراجعة","Urgent awaiting review"],["التاسكات دي اتسلمت، ولسه مش داخلة في الإجمالي المعتمد.","These tasks were submitted but are not included in approved totals yet."],
+  ["ملاحظة (اختياري)","Note (optional)"],["اكتبي ملاحظة لو محتاجة","Add a note if needed"],["المنفذ بيتحسب تلقائيًا. افتحي النوع لتوزيع الأعداد وإضافة ملاحظة لو محتاجة.","Completed counts are automatic. Expand a category to allocate quantities and add a note."],["تفاصيل التاسكات العاجلة","Urgent task details"],
   // Core and statuses
   ["العربية","Arabic"],["الإنجليزية","English"],["اللغة","Language"],
   ["الكل","All"],["كل","All"],["الكل","All"],["عرض الكل","Show all"],

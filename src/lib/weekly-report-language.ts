@@ -9,6 +9,7 @@ export function weeklyRowTone(section:WeeklySection,row:(string|number)[]):"posi
  const i=section.headers.findIndex(h=>h==="Completed quantity"||h==="إجمالي المنفذ");if((section.headers[0]==="Work type"||section.headers[0]==="نوع العمل")&&i>=0&&typeof row[i]==="number")return Number(row[i])>0?"positive":"negative";
  if(section.chart==="seo-target")return row[5]==="Work recorded"||row[5]==="تم تسجيل تنفيذ"?"positive":row[5]==="No work recorded"||row[5]==="لم يسجل تنفيذ"?"negative":undefined;return undefined;
 }
+Object.assign(words,{"01 — Design & Content Deliverables Utilization":"المحتوى والتصميم","Design & Content":"المحتوى والتصميم"});
 export function reportWord(value:string,lang:ReportLanguage){return lang==="ar"?words[value]??value:value;}
 /** Retired standalone WhatsApp section is omitted even when viewing old archived reports. Stored snapshots remain unchanged. */
 export const visibleWeeklySections=(report:WeeklyPayload)=>report.sections.filter(s=>!/^(?:\d+\s*[—–-]\s*)?(?:WhatsApp(?: Messages)?|رسائل واتساب)$/i.test(s.title.trim()));
@@ -21,6 +22,7 @@ export function localizedSections(report:WeeklyPayload,lang:ReportLanguage):Week
 
 export function reportGroups(report:WeeklyPayload,lang:ReportLanguage){
  const sections=localizedSections(report,lang);
+ if(visibleWeeklySections(report).some(s=>s.title==="01 — Design & Content Deliverables Utilization")){const raw=visibleWeeklySections(report);const groups:{title:string;sections:WeeklySection[]}[]=[];for(let i=0;i<raw.length;i++){const section=sections[i],name=raw[i].title;const title=name.includes("Deliverables Utilization")?(lang==="ar"?"١. المحتوى والتصميم":"1. Design & Content"):name.includes("SEO")?(lang==="ar"?"٢. تحسين محركات البحث":"2. SEO"):(lang==="ar"?"٣. الحملات الإعلانية":"3. Paid Campaigns");let group=groups.find(g=>g.title===title);if(!group){group={title,sections:[]};groups.push(group);}group.sections.push({...section,title:name.includes("Deliverables Utilization")||name.includes("Paid Campaigns")?"":section.title});}return groups;}
  const groups=[{title:lang==="ar"?"١. إنجازات الفريق":"1. Team Weekly Achievements",sections:[] as WeeklySection[]},{title:lang==="ar"?"٢. استخدام المخرجات":"2. Deliverables Utilization Details",sections:[] as WeeklySection[]},{title:lang==="ar"?"٣. النشر على منصات التواصل":"3. Social Media Posting",sections:[] as WeeklySection[]}];
  visibleWeeklySections(report).forEach((s,i)=>{
  const index=s.title.includes("Utilization")?1:s.title.includes("Social Media")?2:0;
