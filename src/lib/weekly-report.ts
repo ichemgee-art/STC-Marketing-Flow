@@ -17,8 +17,8 @@ async function pages(query:(a:number,b:number)=>PromiseLike<{data:any[]|null;err
 export async function loadWeeklySource(){
  const [tasks,events,team,usage,profiles,hours,briefs,submissions,seoTargets,seoProgress,mediaHistory]=await Promise.all([
  pages((a,b)=>supabase.from("stc_tasks").select("*").is("deleted_at",null).order("id").range(a,b)),
- pages((a,b)=>supabase.from("stc_events").select("id,task_id,action,created_at,details").in("action",["assigned","reassigned","in_progress","waiting_review","changes_requested","approved","tomorrow"]).order("id").range(a,b)),
- pages((a,b)=>supabase.from("stc_members").select("id,display_name").order("id").range(a,b)),
+ pages((a,b)=>supabase.from("stc_events").select("id,task_id,actor_id,action,created_at,details").in("action",["assigned","reassigned","in_progress","waiting_review","changes_requested","approved","tomorrow"]).order("id").range(a,b)),
+ pages((a,b)=>supabase.from("stc_members").select("id,display_name,shared_team").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_deliverable_usage").select("*").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_seo_profiles").select("id,brand,display_name").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_seo_hours").select("id,profile_id,work_date,start_minutes,end_minutes,activities").order("id").range(a,b)),
@@ -47,13 +47,13 @@ export function completeCategoryRows(rows:readonly CategoryTotal[]):CategoryTota
  const map=new Map(rows.map(r=>[r.key,r.total]));
  return workCategories.map(([key,,label])=>({key,label,total:map.get(key)||0}));
 }
-export function weeklyUsageRows(rows:CategoryTotal[],carry:Carryover={}){
- return completeCategoryRows(rows).map(r=>({...r,newTotal:r.total,carried:carry[r.key]||0,total:r.total+(carry[r.key]||0)})).filter(r=>r.total>0);
+export function weeklyUsageRows(rows:CategoryTotal[],carry:Carryover={},includeEmpty=false){
+ return completeCategoryRows(rows).map(r=>({...r,newTotal:r.total,carried:carry[r.key]||0,total:r.total+(carry[r.key]||0)})).filter(r=>includeEmpty||r.total>0);
 }
 export type Allocations=Record<string,Allocation>;
 export const emptyAllocation:Allocation={published:"",next:"",unused:""};
 export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod){
- const totals:Record<string,number>={};let missing=0;let unknown=0;
+ const totals:Record<string,number>={};let missing=0;let unknown=0;const details:WeeklyTaskDetail[]=[];
  const seen=new Set<string>(),currentById=new Map(source.tasks.map(t=>[t.id,t]));
  // Deterministic order; each task contributes once within the selected period.
  const approvals=source.events.filter(e=>e.action==="approved"&&inReportPeriod(e.created_at,period)).slice().sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||String(a.id??"").localeCompare(String(b.id??"")));
@@ -71,10 +71,23 @@ export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod
   if(t.report_brand!==brand)continue;
   if(!isWorkCategory(t.report_category)||t.actual_quantity==null||t.actual_quantity===""||!Number.isSafeInteger(Number(t.actual_quantity))||Number(t.actual_quantity)<0||Number(t.actual_quantity)>1000000){unknown++;continue;}
   const category=t.report_category;
-  totals[category]=(totals[category]||0)+Number(t.actual_quantity);
+  totals[category]=(totals[category]||0)+Number(t.actual_quantity);if(Number(t.actual_quantity)>0)details.push(taskDetail(source,approved,t,category));
  }
- return {rows:completeCategoryRows(Object.entries(totals).map(([key,total])=>({key,label:cats[key],total}))).filter(r=>r.total>0),missing,unknown};
+ return {rows:completeCategoryRows(Object.entries(totals).map(([key,total])=>({key,label:cats[key],total}))).filter(r=>r.total>0),missing,unknown,details};
 }
+export type WeeklyTaskDetail={category:string;title:string;assignee:string;submitter:string;quantity:number;urgent:boolean;started:string;submitted:string;duration:string};
+function stamp(v:unknown){return typeof v==="string"&&Number.isFinite(Date.parse(v))?new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(v)):"Not recorded";}
+function taskDetail(source:WeeklySource,approved:any,t:any,category:string):WeeklyTaskDetail{
+ const events=source.events.filter(e=>e.task_id===approved.task_id&&Date.parse(e.created_at)<=Date.parse(approved.created_at)).slice().sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
+ const assignment=events.filter(e=>e.action==="assigned"||e.action==="reassigned").at(-1);
+ const submission=events.filter(e=>e.action==="waiting_review"&&(!assignment||Date.parse(e.created_at)>=Date.parse(assignment.created_at))&&!!t.assignee_id&&e.details?.after?.assignee_id===t.assignee_id).at(-1);
+ const started=submission?events.find(e=>e.action==="in_progress"&&(!assignment||Date.parse(e.created_at)>=Date.parse(assignment.created_at))&&Date.parse(e.created_at)<=Date.parse(submission.created_at)&&e.details?.after?.assignee_id===t.assignee_id):null;
+ const elapsed=started&&submission?Math.round((Date.parse(submission.created_at)-Date.parse(started.created_at))/60000):null;
+ const assignee=source.team.find(p=>p.id===t.assignee_id),actor=source.team.find(p=>p.id===submission?.actor_id);
+ return {category,title:typeof t.title==="string"?t.title:"Not recorded",assignee:assignee?.display_name||"Not recorded",submitter:actor?(actor.shared_team?actor.display_name+" (Shared account)":actor.display_name):"Not recorded",quantity:Number(t.actual_quantity),urgent:t.priority==="high",started:stamp(started?.created_at),submitted:stamp(submission?.created_at),duration:elapsed!==null&&Number.isFinite(elapsed)&&elapsed>=0?formatSeoDuration(elapsed):"Not recorded"};
+}
+export const taskDetailHeaders=["Work type","Task","Assigned to","Submitted by account","Completed quantity","Priority","Started (Cairo)","Submitted (Cairo)","Elapsed time (h:mm)"];
+export const taskDetailRow=(d:WeeklyTaskDetail):WeeklyRow=>[cats[d.category],d.title,d.assignee,d.submitter,d.quantity,d.urgent?"Urgent":"Normal",d.started,d.submitted,d.duration];
 export function allocationValues(total:number,entry:Allocation=emptyAllocation){
  const values=[entry.published,entry.next,entry.unused].map(v=>v.trim()===""?0:Number(v));
  const valid=values.every(v=>Number.isSafeInteger(v)&&v>=0)&&values.reduce((a,b)=>a+b,0)<=total;
@@ -115,11 +128,11 @@ export function weeklySeoTargets(source:WeeklySource,brand:Brand,period:ReportPe
 }
 export const formatSeoDuration=(minutes:number)=>Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0");
 export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,posts:Record<string,string>,_legacyWhatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
- const {rows,missing,unknown}=weeklyTotals(source,brand,period);
+ const {rows,missing,unknown,details}=weeklyTotals(source,brand,period);
  const hasContent=department==="all"||department==="content";
- const achievements:WeeklyRow[]=rows.map(r=>[r.label,r.total]);
+ const achievements:WeeklyRow[]=completeCategoryRows(rows).map(r=>[r.label,r.total]);
  const hasCarry=Object.values(carry).some(n=>n>0);
- const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry).map(r=>{const a=allocationValues(r.total,allocations[r.key]);if(!a.valid)throw Error("Invalid allocation");return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining]:[r.label,r.total,...a.values,a.remaining];}):[];
+ const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry,true).map(r=>{const a=allocationValues(r.total,r.total>0?allocations[r.key]:emptyAllocation);if(!a.valid)throw Error("Invalid allocation");return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining]:[r.label,r.total,...a.values,a.remaining];}):[];
  const seoRows:WeeklyRow[]=weeklySeo(source,brand,period).map(r=>[r.date,r.activities.join("\n"),formatSeoDuration(r.minutes)]);
  const mediaRows:WeeklyRow[]=weeklyCampaigns(source,brand,period).filter(({brief})=>selectedCampaigns.includes(brief.id)).map(({brief:b,result:r})=>[r?.campaign_post||b.post_url,r?.campaign_goal||b.instructions||"",r?.daily_budget??"Not recorded",r?.currency||"",r?.start_date||"",r?.end_date||"",r?.results||"Not recorded",r?.status||"Assigned",r?.actual_spend??"Not recorded",r?.results_count??"Not recorded",r?.result_label||""]);
  const sections:WeeklySection[]=[
@@ -132,5 +145,6 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
  const indices=department==="content"?[0,1,2]:department==="seo"?[3,5]:department==="media"?[4]:[0,1,2,3,5,4];
  const selectedSections=indices.map(i=>sections[i]);
  if(hasContent&&(missing||unknown))selectedSections.splice(1,0,{title:"Data quality",headers:["Metric","Count"],rows:[["Approvals without valid brand (all brands)",missing],["Approvals without valid category or quantity (selected brand)",unknown]]});
+ if(hasContent){selectedSections.push({title:"Work details",headers:taskDetailHeaders,rows:details.map(taskDetailRow)});selectedSections.push({title:"Urgent tasks",headers:taskDetailHeaders,rows:details.filter(d=>d.urgent).map(taskDetailRow)});}
  return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections:selectedSections};
 }

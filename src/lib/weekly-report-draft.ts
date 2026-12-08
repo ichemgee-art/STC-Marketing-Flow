@@ -1,5 +1,6 @@
 import type {Allocations,Brand,WeeklyDepartment} from "./weekly-report";
 import type {ReportLanguage} from "./weekly-report-language";
+import {isWorkCategory} from "./work-categories";
 import {addDays,cairoDate} from "./report-period";
 export type Selection={brand:Brand;first:string;last:string;department:WeeklyDepartment;lang:ReportLanguage};
 export type Draft={allocations:Allocations;posts:Record<string,string>;notes:string;selected:string[]};
@@ -22,7 +23,7 @@ export function readDraft(store:Store|null,id:string,selection:Selection):Draft{
  const v=read(store,draftKey(id,selection));if(!isObject(v))return blankDraft();
  const allocations:Allocations={};
  if(isObject(v.allocations))for(const [key,row] of Object.entries(v.allocations)){
-  if(!["design","ai_image","ai_video","video","caption","content","datasheet","photo","other"].includes(key)||!isObject(row))continue;
+  if(!isWorkCategory(key)||!isObject(row))continue;
   allocations[key]={published:typeof row.published==="string"?row.published:"",next:typeof row.next==="string"?row.next:"",unused:typeof row.unused==="string"?row.unused:""};
  }
  return {allocations,posts:stringMap(v.posts),notes:typeof v.notes==="string"?v.notes:"",selected:Array.isArray(v.selected)?v.selected.filter((s):s is string=>typeof s==="string"):[]};
