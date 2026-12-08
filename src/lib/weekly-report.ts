@@ -86,6 +86,15 @@ function taskDetail(source:WeeklySource,approved:any,t:any,category:string):Week
  const assignee=source.team.find(p=>p.id===t.assignee_id),actor=source.team.find(p=>p.id===submission?.actor_id);
  return {category,title:typeof t.title==="string"?t.title:"Not recorded",assignee:assignee?.display_name||"Not recorded",submitter:actor?(actor.shared_team?actor.display_name+" (Shared account)":actor.display_name):"Not recorded",quantity:Number(t.actual_quantity),urgent:category==="urgent",started:stamp(started?.created_at),submitted:stamp(submission?.created_at),duration:elapsed!==null&&Number.isFinite(elapsed)&&elapsed>=0?formatSeoDuration(elapsed):"Not recorded"};
 }
+/** Submitted urgent work is visible immediately, without increasing approved totals. */
+export function weeklyPendingUrgent(source:WeeklySource,brand:Brand,period:ReportPeriod):WeeklyTaskDetail[]{
+ return source.tasks.filter(t=>!t.deleted_at&&t.status==="waiting_review"&&t.report_category==="urgent"&&t.report_brand===brand).flatMap(current=>{
+  const e=source.events.filter(e=>e.task_id===current.id&&e.action==="waiting_review").slice().sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];
+  const t=e?.details?.after;
+  if(!e||!inReportPeriod(e.created_at,period)||t?.report_category!=="urgent"||t?.report_brand!==brand||t.assignee_id!==current.assignee_id||!Number.isSafeInteger(Number(t.actual_quantity))||Number(t.actual_quantity)<=0)return [];
+  return [taskDetail(source,e,t,"urgent")];
+ });
+}
 export const taskDetailHeaders=["Work type","Task","Assigned to","Submitted by account","Completed quantity","Started (Cairo)","Submitted (Cairo)","Elapsed time (h:mm)"];
 export const taskDetailRow=(d:WeeklyTaskDetail):WeeklyRow=>[cats[d.category],d.title,d.assignee,d.submitter,d.quantity,d.started,d.submitted,d.duration];
 export function allocationValues(total:number,entry:Allocation=emptyAllocation){
@@ -145,6 +154,6 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
  const indices=department==="content"?[0,1,2]:department==="seo"?[3,5]:department==="media"?[4]:[0,1,2,3,5,4];
  const selectedSections=indices.map(i=>sections[i]);
  if(hasContent&&(missing||unknown))selectedSections.splice(1,0,{title:"Data quality",headers:["Metric","Count"],rows:[["Approvals without valid brand (all brands)",missing],["Approvals without valid category or quantity (selected brand)",unknown]]});
- if(hasContent){selectedSections.push({title:"Work details",headers:taskDetailHeaders,rows:details.filter(d=>!d.urgent).map(taskDetailRow)});selectedSections.push({title:"Urgent tasks",headers:taskDetailHeaders,rows:details.filter(d=>d.urgent).map(taskDetailRow)});}
+ if(hasContent){selectedSections.push({title:"Work details",headers:taskDetailHeaders,rows:details.filter(d=>!d.urgent).map(taskDetailRow)});selectedSections.push({title:"Urgent tasks",headers:taskDetailHeaders,rows:details.filter(d=>d.urgent).map(taskDetailRow)});const pending=weeklyPendingUrgent(source,brand,period);if(pending.length)selectedSections.push({title:"Urgent awaiting review",headers:taskDetailHeaders.map(h=>h==="Completed quantity"?"Submitted quantity":h),rows:pending.map(taskDetailRow)});}
  return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections:selectedSections};
 }
