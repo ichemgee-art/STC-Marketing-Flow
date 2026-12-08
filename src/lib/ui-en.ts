@@ -1371,6 +1371,8 @@ const EN_ENTRIES: [string,string][] = [
   ["لم يستخدم بعد","Not used yet"],
   ["لن يستخدم","Will not be used"],
   ["تصميم جرافيك","Graphic Design"],
+  ["تصميم جرافيك سوشيال ميديا","Social Media Graphic Design"],
+  ["تصميم جرافيك (مطبوعات)","Print Graphic Design"],
   ["صور ذكاء اصطناعي","AI Images"],
   ["فيديوهات ذكاء اصطناعي","AI Videos"],
   ["فيديوهات","Videos"],
