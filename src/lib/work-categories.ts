@@ -11,6 +11,7 @@ export const workCategories=[
  ["photo","تصوير","Photography"],
  ["software_development","تطوير وتعديل الأنظمة","Software Development & Maintenance"],
  ["other","أخرى","Other"],
+ ["urgent","عاجل","Urgent"],
 ] as const;
 export type WorkCategory=typeof workCategories[number][0];
 export const workCategoryEnglish:Record<string,string>=Object.fromEntries(workCategories.map(([key,,en])=>[key,en]));

@@ -100,6 +100,8 @@ const EN_ENTRIES: [string,string][] = [
   ["التقارير التنفيذية الأسبوعية حسب القسم والشركة.","Weekly reports by department and company."],
   ["فتح التقارير الرسمية","Open official reports"],
   ["اعتمادات بدون شركة محددة (كل الشركات):","Approvals without a valid brand (all brands):"],["اعتمادات بدون نوع أو كمية صحيحة (الشركة المختارة):","Approvals without a valid category or quantity (selected brand):"],["بيظهر فقط الشغل المعتمد غير المحذوف خلال الفترة، والمرحّل من الأسبوع السابق إن وجد.","Only approved, non-deleted work in the period and any carryover from the previous week are shown."],
+  ["عاجل – Urgent","Urgent"],["تاسكات عاجلة معتمدة","Approved urgent tasks"],["أنواع تم تنفيذها","Work types completed"],["إجمالي المنفذ الجديد","New approved deliverables"],["لا يوجد تنفيذ","No completed work"],["مدة التنفيذ المنقضية:","Elapsed execution time:"],["ملاحظات الإدارة (اختياري)","Management notes (optional)"],["ملاحظات الإدارة","Management notes"],
+  ["عاجل","Urgent"],["عاجل بانتظار المراجعة","Urgent awaiting review"],["التاسكات دي اتسلمت، ولسه مش داخلة في الإجمالي المعتمد.","These tasks were submitted but are not included in approved totals yet."],
   // Core and statuses
   ["العربية","Arabic"],["الإنجليزية","English"],["اللغة","Language"],
   ["الكل","All"],["كل","All"],["الكل","All"],["عرض الكل","Show all"],
