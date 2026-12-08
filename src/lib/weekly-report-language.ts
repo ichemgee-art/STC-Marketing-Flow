@@ -13,10 +13,19 @@ Object.assign(words,{"01 — Design & Content Deliverables Utilization":"الم�
 export function reportWord(value:string,lang:ReportLanguage){return lang==="ar"?words[value]??value:value;}
 /** Retired standalone WhatsApp section is omitted even when viewing old archived reports. Stored snapshots remain unchanged. */
 export const visibleWeeklySections=(report:WeeklyPayload)=>report.sections.filter(s=>!/^(?:\d+\s*[—–-]\s*)?(?:WhatsApp(?: Messages)?|رسائل واتساب)$/i.test(s.title.trim()));
+export function softwareTimingNote(t:WeeklyPayload["softwareTiming"],lang:ReportLanguage):string{
+ if(!t||(!t.recorded&&!t.turnaroundRecorded))return "";
+ const fmt=(n:number)=>Math.floor(n/60)+":"+String(n%60).padStart(2,"0");
+ const ar=lang==="ar",parts:string[]=[];
+ if(t.recorded)parts.push(ar?"مدة التنفيذ المنقضية المسجلة: "+fmt(t.minutes)+" (عدد التاسكات: "+t.recorded+")":"Recorded elapsed execution: "+fmt(t.minutes)+" ("+t.recorded+" tasks)");
+ if(t.missing)parts.push(ar?"مدة التنفيذ غير مسجلة لـ "+t.missing+" تاسك":"Execution duration unavailable for "+t.missing+" tasks");
+ if(t.turnaroundRecorded)parts.push(ar?"من التكليف إلى التسليم: "+fmt(t.turnaroundMinutes)+" ("+t.turnaroundRecorded+" تاسك؛ ليست ساعات عمل فعلية)":"Assignment to submission: "+fmt(t.turnaroundMinutes)+" ("+t.turnaroundRecorded+" tasks; not actual work hours)");
+ return parts.join("\n");
+}
 export function localizedSections(report:WeeklyPayload,lang:ReportLanguage):WeeklySection[]{
  return visibleWeeklySections(report).map(section=>{
  const cols=section.headers.map((h,i)=>["Work type","Category","Status","Platform","Source","Metric","Priority"].includes(h)?i:-1).filter(i=>i>=0);
- return {...section,title:reportWord(section.title,lang),headers:section.headers.map(h=>reportWord(h,lang)),rows:section.rows.map(row=>row.map((v,i)=>typeof v==="string"&&(cols.includes(i)||(section.title.includes("SEO")&&(section.headers[i]==="Work"||section.headers[i]==="Target"))||((section.headers[i]==="Quantity"||section.headers[i]==="Count"||section.headers[i]==="Published posts"||section.headers[i]==="Daily budget"||section.headers[i]==="Actual spend"||section.headers[i]==="Result count"||section.headers[i]==="Task"||section.headers[i]==="Assigned to"||section.headers[i]==="Submitted by account"||section.headers[i]==="Started (Cairo)"||section.headers[i]==="Submitted (Cairo)"||section.headers[i]==="Elapsed time (h:mm)")&&v==="Not recorded"))?reportWord(v,lang):v))};
+ return {...section,title:reportWord(section.title,lang),headers:section.headers.map(h=>reportWord(h,lang)),rows:section.rows.map(row=>row.map((v,i)=>{const timing=section.headers[i]==="Notes"&&row[0]==="Software Development & Maintenance"?softwareTimingNote(report.softwareTiming,lang):"";if(timing)return [String(v||""),timing].filter(Boolean).join("\n");return typeof v==="string"&&(cols.includes(i)||(section.title.includes("SEO")&&(section.headers[i]==="Work"||section.headers[i]==="Target"))||((section.headers[i]==="Quantity"||section.headers[i]==="Count"||section.headers[i]==="Published posts"||section.headers[i]==="Daily budget"||section.headers[i]==="Actual spend"||section.headers[i]==="Result count"||section.headers[i]==="Task"||section.headers[i]==="Assigned to"||section.headers[i]==="Submitted by account"||section.headers[i]==="Started (Cairo)"||section.headers[i]==="Submitted (Cairo)"||section.headers[i]==="Elapsed time (h:mm)")&&v==="Not recorded"))?reportWord(v,lang):v;}))};
  });
 }
 

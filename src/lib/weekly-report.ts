@@ -7,7 +7,7 @@ export type Brand="stc"|"ichem";
 export type WeeklyDepartment="all"|"content"|"seo"|"media";
 export type Usage={id:string;task_id:string;quantity:number;state:string;activity_date:string;note:string};
 export type WeeklyRow=(string|number)[];export type WeeklySection={title:string;headers:string[];rows:WeeklyRow[];chart?:"seo-target"};
-export type WeeklyPayload={brand:Brand;first:string;last:string;sections:WeeklySection[];notes:string;department?:WeeklyDepartment;formatVersion?:2};
+export type WeeklyPayload={brand:Brand;first:string;last:string;sections:WeeklySection[];notes:string;department?:WeeklyDepartment;formatVersion?:2;softwareTiming?:SoftwareTiming};
 export const brandName=(brand:Brand)=>brand==="stc"?"STC":"iChem";
 export const brandLogo=(brand:Brand)=>brand==="stc"?"/stc-logo.png":"/ichem-logo.png";
 export const platforms=["Facebook","Instagram","LinkedIn","TikTok","YouTube"] as const;
@@ -17,7 +17,7 @@ async function pages(query:(a:number,b:number)=>PromiseLike<{data:any[]|null;err
 export async function loadWeeklySource(){
  const [tasks,events,team,usage,profiles,hours,briefs,submissions,seoTargets,seoProgress,mediaHistory]=await Promise.all([
  pages((a,b)=>supabase.from("stc_tasks").select("*").is("deleted_at",null).order("id").range(a,b)),
- pages((a,b)=>supabase.from("stc_events").select("id,task_id,actor_id,action,created_at,details").in("action",["assigned","reassigned","in_progress","waiting_review","changes_requested","approved","tomorrow"]).order("id").range(a,b)),
+ pages((a,b)=>supabase.from("stc_events").select("id,task_id,actor_id,action,created_at,details").in("action",["assigned","reassigned","in_progress","waiting_review","changes_requested","approved","tomorrow","updated"]).order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_members").select("id,display_name,shared_team").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_deliverable_usage").select("*").order("id").range(a,b)),
  pages((a,b)=>supabase.from("stc_seo_profiles").select("id,brand,display_name").order("id").range(a,b)),
@@ -55,7 +55,7 @@ export function weeklyUsageRows(rows:CategoryTotal[],carry:Carryover={},includeE
 export type Allocations=Record<string,Allocation>;
 export const emptyAllocation:Allocation={published:"",next:"",unused:""};
 export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod){
- const totals:Record<string,number>={};let missing=0;let unknown=0;const details:WeeklyTaskDetail[]=[];
+ const totals:Record<string,number>={};let missing=0;let unknown=0;const details:WeeklyTaskDetail[]=[];const softwareTiming:SoftwareTiming={minutes:0,recorded:0,missing:0,turnaroundMinutes:0,turnaroundRecorded:0};
  const seen=new Set<string>(),currentById=new Map(source.tasks.map(t=>[t.id,t]));
  // Deterministic order; each task contributes once within the selected period.
  const approvals=source.events.filter(e=>e.action==="approved"&&inReportPeriod(e.created_at,period)).slice().sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||String(a.id??"").localeCompare(String(b.id??"")));
@@ -72,19 +72,34 @@ export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod
   if(t?.report_brand!=="stc"&&t?.report_brand!=="ichem"){missing++;continue;}
   if(t.report_brand!==brand)continue;
   if(!isWorkCategory(t.report_category)||t.actual_quantity==null||t.actual_quantity===""||!Number.isSafeInteger(Number(t.actual_quantity))||Number(t.actual_quantity)<0||Number(t.actual_quantity)>1000000){unknown++;continue;}
-  const category=t.report_category;
+  // An explicit audited correction of Other to Software Development changes classification
+  // only. Keep the original approval date, brand and quantity, never edit history.
+  const corrected=t.report_category==="other"&&current.report_category==="software_development"&&source.events.some(e=>e.task_id===approved.task_id&&e.action==="updated"&&Date.parse(e.created_at)>=Date.parse(approved.created_at)&&e.details?.before?.report_category==="other"&&e.details?.after?.report_category==="software_development");
+  const category=corrected?"software_development":t.report_category;
+  if(category==="software_development"&&Number(t.actual_quantity)>0){
+   const timing=workTiming(source,approved,t);
+   if(timing.elapsed===null)softwareTiming.missing++;else{softwareTiming.minutes+=timing.elapsed;softwareTiming.recorded++;}
+   if(timing.turnaround!==null){softwareTiming.turnaroundMinutes+=timing.turnaround;softwareTiming.turnaroundRecorded++;}
+  }
   totals[category]=(totals[category]||0)+Number(t.actual_quantity);if(category==="urgent"&&Number(t.actual_quantity)>0)details.push(taskDetail(source,approved,t,category));
  }
- return {rows:completeCategoryRows(Object.entries(totals).map(([key,total])=>({key,label:cats[key],total}))).filter(r=>r.total>0),missing,unknown,details};
+ return {rows:completeCategoryRows(Object.entries(totals).map(([key,total])=>({key,label:cats[key],total}))).filter(r=>r.total>0),missing,unknown,details,softwareTiming};
 }
 export type WeeklyTaskDetail={category:string;title:string;assignee:string;submitter:string;quantity:number;urgent:boolean;started:string;submitted:string;duration:string};
 function stamp(v:unknown){return typeof v==="string"&&Number.isFinite(Date.parse(v))?new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(v)):"Not recorded";}
-function taskDetail(source:WeeklySource,approved:any,t:any,category:string):WeeklyTaskDetail{
+export type SoftwareTiming={minutes:number;recorded:number;missing:number;turnaroundMinutes:number;turnaroundRecorded:number};
+function workTiming(source:WeeklySource,approved:any,t:any){
  const events=source.events.filter(e=>e.task_id===approved.task_id&&Date.parse(e.created_at)<=Date.parse(approved.created_at)).slice().sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
  const assignment=events.filter(e=>e.action==="assigned"||e.action==="reassigned").at(-1);
  const submission=events.filter(e=>e.action==="waiting_review"&&(!assignment||Date.parse(e.created_at)>=Date.parse(assignment.created_at))&&!!t.assignee_id&&e.details?.after?.assignee_id===t.assignee_id).at(-1);
  const started=submission?events.find(e=>e.action==="in_progress"&&(!assignment||Date.parse(e.created_at)>=Date.parse(assignment.created_at))&&Date.parse(e.created_at)<=Date.parse(submission.created_at)&&e.details?.after?.assignee_id===t.assignee_id):null;
- const elapsed=started&&submission?Math.round((Date.parse(submission.created_at)-Date.parse(started.created_at))/60000):null;
+ const minutesBetween=(a:any,b:any)=>{if(!a||!b)return null;const n=Math.round((Date.parse(b.created_at)-Date.parse(a.created_at))/60000);return Number.isFinite(n)&&n>=0?n:null;};
+ const elapsed=minutesBetween(started,submission);
+ const turnaround=assignment&&assignment.details?.after?.assignee_id===t.assignee_id?minutesBetween(assignment,submission):null;
+ return {started,submission,elapsed,turnaround};
+}
+function taskDetail(source:WeeklySource,approved:any,t:any,category:string):WeeklyTaskDetail{
+ const {started,submission,elapsed}=workTiming(source,approved,t);
  const assignee=source.team.find(p=>p.id===t.assignee_id),actor=source.team.find(p=>p.id===submission?.actor_id);
  return {category,title:typeof t.title==="string"?t.title:"Not recorded",assignee:assignee?.display_name||"Not recorded",submitter:actor?(actor.shared_team?actor.display_name+" (Shared account)":actor.display_name):"Not recorded",quantity:Number(t.actual_quantity),urgent:category==="urgent",started:stamp(started?.created_at),submitted:stamp(submission?.created_at),duration:elapsed!==null&&Number.isFinite(elapsed)&&elapsed>=0?formatSeoDuration(elapsed):"Not recorded"};
 }
@@ -139,7 +154,7 @@ export function weeklySeoTargets(source:WeeklySource,brand:Brand,period:ReportPe
 }
 export const formatSeoDuration=(minutes:number)=>Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0");
 export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,_legacyPosts:Record<string,string>,_legacyWhatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
- const {rows}=weeklyTotals(source,brand,period);
+ const {rows,softwareTiming}=weeklyTotals(source,brand,period);
  const hasContent=department==="all"||department==="content";
  const hasCarry=Object.values(carry).some(n=>n>0);
  const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry,true).map(r=>{const a=allocationValues(r.total,r.total>0?allocations[r.key]:emptyAllocation);if(!a.valid)throw Error("Invalid allocation");const note=allocations[r.key]?.note||"";return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining,note]:[r.label,r.newTotal,...a.values,a.remaining,note];}):[];
@@ -152,5 +167,5 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
   sections.push({title:"07 — SEO Monthly Target Performance",headers:["Reporting month","Target","Monthly target","Completed in period","Monthly target achieved (%)","Status"],rows:weeklySeoTargets(source,brand,period).map(r=>[r.month,r.title,r.required??"—",r.required===null?"—":r.done,r.percent??"—",r.status]),chart:"seo-target"});
  }
  if(department==="all"||department==="media")sections.push({title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Results","Status","Actual spend","Result count","Result type"],rows:mediaRows});
- return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections};
+ return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections,...(hasContent&&(softwareTiming.recorded>0||softwareTiming.turnaroundRecorded>0)?{softwareTiming}:{})};
 }
