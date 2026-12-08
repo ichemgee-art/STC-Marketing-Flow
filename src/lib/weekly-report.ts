@@ -30,7 +30,7 @@ export async function loadWeeklySource(){
  return {tasks,events,team,usage:usage as Usage[],profiles,hours,briefs,submissions,seoTargets,seoProgress,mediaHistory};
 }
 export type WeeklySource=Omit<Awaited<ReturnType<typeof loadWeeklySource>>,"mediaHistory">&{mediaHistory?:any[]};
-export type Allocation={published:string;next:string;unused:string};
+export type Allocation={published:string;next:string;unused:string;note?:string};
 export type Carryover=Record<string,number>;
 export function carryoverFromArchives(archives:readonly {payload:WeeklyPayload;created_at:string}[],brand:Brand,period:ReportPeriod):Carryover{
  const d=(s:string)=>Date.parse(s+"T00:00:00Z");
@@ -71,7 +71,7 @@ export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod
   if(t.report_brand!==brand)continue;
   if(!isWorkCategory(t.report_category)||t.actual_quantity==null||t.actual_quantity===""||!Number.isSafeInteger(Number(t.actual_quantity))||Number(t.actual_quantity)<0||Number(t.actual_quantity)>1000000){unknown++;continue;}
   const category=t.report_category;
-  totals[category]=(totals[category]||0)+Number(t.actual_quantity);if(Number(t.actual_quantity)>0)details.push(taskDetail(source,approved,t,category));
+  totals[category]=(totals[category]||0)+Number(t.actual_quantity);if(category==="urgent"&&Number(t.actual_quantity)>0)details.push(taskDetail(source,approved,t,category));
  }
  return {rows:completeCategoryRows(Object.entries(totals).map(([key,total])=>({key,label:cats[key],total}))).filter(r=>r.total>0),missing,unknown,details};
 }
@@ -136,24 +136,19 @@ export function weeklySeoTargets(source:WeeklySource,brand:Brand,period:ReportPe
  return result.sort((a,b)=>a.month.localeCompare(b.month)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
 }
 export const formatSeoDuration=(minutes:number)=>Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0");
-export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,posts:Record<string,string>,_legacyWhatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
- const {rows,missing,unknown,details}=weeklyTotals(source,brand,period);
+export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,_legacyPosts:Record<string,string>,_legacyWhatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
+ const {rows}=weeklyTotals(source,brand,period);
  const hasContent=department==="all"||department==="content";
- const achievements:WeeklyRow[]=completeCategoryRows(rows).map(r=>[r.label,r.total]);
  const hasCarry=Object.values(carry).some(n=>n>0);
- const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry,true).map(r=>{const a=allocationValues(r.total,r.total>0?allocations[r.key]:emptyAllocation);if(!a.valid)throw Error("Invalid allocation");return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining]:[r.label,r.total,...a.values,a.remaining];}):[];
+ const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry,true).map(r=>{const a=allocationValues(r.total,r.total>0?allocations[r.key]:emptyAllocation);if(!a.valid)throw Error("Invalid allocation");const note=allocations[r.key]?.note||"";return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining,note]:[r.label,r.newTotal,...a.values,a.remaining,note];}):[];
  const seoRows:WeeklyRow[]=weeklySeo(source,brand,period).map(r=>[r.date,r.activities.join("\n"),formatSeoDuration(r.minutes)]);
  const mediaRows:WeeklyRow[]=weeklyCampaigns(source,brand,period).filter(({brief})=>selectedCampaigns.includes(brief.id)).map(({brief:b,result:r})=>[r?.campaign_post||b.post_url,r?.campaign_goal||b.instructions||"",r?.daily_budget??"Not recorded",r?.currency||"",r?.start_date||"",r?.end_date||"",r?.results||"Not recorded",r?.status||"Assigned",r?.actual_spend??"Not recorded",r?.results_count??"Not recorded",r?.result_label||""]);
- const sections:WeeklySection[]=[
- {title:"01 — Team Achievements",headers:["Work type","Completed quantity"],rows:achievements},
- {title:"02 — Deliverables Utilization",headers:hasCarry?["Work type","Completed quantity","Carried from previous week","Available quantity","Published / used","Next week","Unused","Not classified"]:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified"],rows:usageRows},
- {title:"03 — Social Media Posting",headers:["Platform","Published posts","Source"],rows:platforms.map(p=>[p,posts[p]?.trim()?Number(posts[p]):"Not recorded","Manager entry"])},
- {title:"04 — SEO Achievements",headers:["Date","Work performed","Hours worked (h:mm)"],rows:seoRows},
- {title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Results","Status","Actual spend","Result count","Result type"],rows:mediaRows}];
- sections.push({title:"07 — SEO Monthly Target Performance",headers:["Reporting month","Target","Monthly target","Completed in period","Monthly target achieved (%)","Status"],rows:weeklySeoTargets(source,brand,period).map(r=>[r.month,r.title,r.required??"—",r.required===null?"—":r.done,r.percent??"—",r.status]),chart:"seo-target"});
- const indices=department==="content"?[0,1,2]:department==="seo"?[3,5]:department==="media"?[4]:[0,1,2,3,5,4];
- const selectedSections=indices.map(i=>sections[i]);
- if(hasContent&&(missing||unknown))selectedSections.splice(1,0,{title:"Data quality",headers:["Metric","Count"],rows:[["Approvals without valid brand (all brands)",missing],["Approvals without valid category or quantity (selected brand)",unknown]]});
- if(hasContent){selectedSections.push({title:"Work details",headers:taskDetailHeaders,rows:details.filter(d=>!d.urgent).map(taskDetailRow)});selectedSections.push({title:"Urgent tasks",headers:taskDetailHeaders,rows:details.filter(d=>d.urgent).map(taskDetailRow)});const pending=weeklyPendingUrgent(source,brand,period);if(pending.length)selectedSections.push({title:"Urgent awaiting review",headers:taskDetailHeaders.map(h=>h==="Completed quantity"?"Submitted quantity":h),rows:pending.map(taskDetailRow)});}
- return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections:selectedSections};
+ const sections:WeeklySection[]=[];
+ if(hasContent)sections.push({title:"01 — Design & Content Deliverables Utilization",headers:hasCarry?["Work type","Completed quantity","Carried from previous week","Available quantity","Published / used","Next week","Unused","Not classified","Notes"]:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified","Notes"],rows:usageRows});
+ if(department==="all"||department==="seo"){
+  sections.push({title:"04 — SEO Achievements",headers:["Date","Work performed","Hours worked (h:mm)"],rows:seoRows});
+  sections.push({title:"07 — SEO Monthly Target Performance",headers:["Reporting month","Target","Monthly target","Completed in period","Monthly target achieved (%)","Status"],rows:weeklySeoTargets(source,brand,period).map(r=>[r.month,r.title,r.required??"—",r.required===null?"—":r.done,r.percent??"—",r.status]),chart:"seo-target"});
+ }
+ if(department==="all"||department==="media")sections.push({title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Results","Status","Actual spend","Result count","Result type"],rows:mediaRows});
+ return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections};
 }
