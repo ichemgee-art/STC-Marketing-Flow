@@ -2,8 +2,8 @@ import type {Task} from "./domain";
 import {addDays,cairoDate,companyMonthRange,companyMonthKey,inCompanyMonth} from "./report-period";
 import {validWorkPeriod} from "./seo-hours";
 import {isTargetComplete} from "./seo-progress-correction";
-export type Snapshot={assignee_id?:string;due_date?:string|null;report_category?:string|null;actual_quantity?:number|null};
-export type AnalyticsEvent={task_id:string;action:string;created_at:string;details?:{after?:Snapshot|null}|null};
+export type Snapshot={assignee_id?:string;due_date?:string|null;report_category?:string|null;actual_quantity?:number|null;report_brand?:string|null};
+export type AnalyticsEvent={task_id:string;action:string;created_at:string;details?:{after?:Snapshot|null;before?:Snapshot|null}|null};
 export type SeoTarget={id:string;profile_id:string;month_key:string;title:string;target_count:number|null;cadence:string;target_unit:string|null};
 export type SeoProgress={target_id:string;work_date:string;done_count:number};
 export type SeoHour={profile_id:string;work_date:string;start_minutes:number;end_minutes:number};
@@ -32,19 +32,33 @@ export function smartTaskAlerts(tasks:readonly Task[],events:readonly AnalyticsE
  }
  return out.sort((a,b)=>order[a.kind]-order[b.kind]||(a.task.due_date||"9999").localeCompare(b.task.due_date||"9999")||a.task.id.localeCompare(b.task.id));
 }
-export function taskPerformance(tasks:readonly Task[],events:readonly AnalyticsEvent[],month:string,owner="all"){
+export type PerformanceBrand="all"|"stc"|"ichem";
+export type PerformanceScope={brand?:PerformanceBrand;through?:string};
+export function comparisonWindows(month:string,today:string){
+ const current=companyMonthRange(month),previous=companyMonthRange(previousCompanyMonth(month));
+ const last=today<current.last?today:current.last;
+ // Compare completed company cycles in full; compare an unfinished cycle with the same elapsed days.
+ const days=Math.max(0,Math.round((Date.parse(last+"T00:00:00Z")-Date.parse(current.first+"T00:00:00Z"))/86400000)+1);
+ const priorLast=last===current.last?previous.last:addDays(previous.first,Math.max(0,days-1));
+ return {current:{first:current.first,last},previous:{first:previous.first,last:priorLast>previous.last?previous.last:priorLast}};
+}
+export function taskPerformance(tasks:readonly Task[],events:readonly AnalyticsEvent[],month:string,owner="all",scope:PerformanceScope={}){
+ const brand=scope.brand||"all",bounds=companyMonthRange(month),through=scope.through&&scope.through<bounds.last?scope.through:bounds.last;
  const ids=new Set(tasks.filter(t=>!t.deleted_at).map(t=>t.id)),grouped=new Map<string,AnalyticsEvent[]>();
- for(const e of events){if(!ids.has(e.task_id))continue;const list=grouped.get(e.task_id)||[];list.push(e);grouped.set(e.task_id,list);}
- const within=(e:AnalyticsEvent)=>inCompanyMonth(cairoDate(e.created_at),month),owns=(e:AnalyticsEvent)=>owner==="all"||e.details?.after?.assignee_id===owner;
- const current=tasks.filter(t=>!t.deleted_at&&(owner==="all"||t.assignee_id===owner));
- let assigned=0,submissions=0,approved=0,changes=0,onTime=0,dated=0,firstPass=0,reviewed=0;
+ for(const e of events){if(!ids.has(e.task_id)||!Number.isFinite(Date.parse(e.created_at))||cairoDate(e.created_at)>through)continue;const list=grouped.get(e.task_id)||[];list.push(e);grouped.set(e.task_id,list);}
+ const within=(e:AnalyticsEvent)=>inCompanyMonth(cairoDate(e.created_at),month)&&cairoDate(e.created_at)<=through,owns=(e:AnalyticsEvent)=>(owner==="all"||e.details?.after?.assignee_id===owner)&&(brand==="all"||e.details?.after?.report_brand===brand);
+ const current=tasks.filter(t=>!t.deleted_at&&(owner==="all"||t.assignee_id===owner)&&(brand==="all"||t.report_brand===brand));
+ let assigned=0,submissions=0,approved=0,changes=0,onTime=0,dated=0,firstPass=0,reviewed=0,cohortAssigned=0,cohortApproved=0;
  const execution:number[]=[],reviewWait:number[]=[],days:Record<string,{submitted:number;approved:number}>={},categories:Record<string,number>={};
  function point(e:AnalyticsEvent,key:"submitted"|"approved"){const day=cairoDate(e.created_at),item=days[day]||{submitted:0,approved:0};item[key]++;days[day]=item;}
- for(const rows of grouped.values()){
+ const taskMap=new Map(tasks.map(t=>[t.id,t]));
+ for(const [taskId,rows] of grouped){
   rows.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
   if(rows.some(e=>["assigned","reassigned"].includes(e.action)&&within(e)&&owns(e)))assigned++;
+  const lastAssignment=rows.filter(e=>["assigned","reassigned"].includes(e.action)).at(-1);
+  if(lastAssignment&&within(lastAssignment)&&owns(lastAssignment)){cohortAssigned++;if(rows.some(e=>e.action==="approved"&&Date.parse(e.created_at)>=Date.parse(lastAssignment.created_at)&&owns(e)))cohortApproved++;}
   const submit=rows.find(e=>e.action==="waiting_review"&&within(e)&&owns(e));if(submit){submissions++;point(submit,"submitted");}
-  const approval=rows.find(e=>e.action==="approved"&&within(e)&&owns(e));if(approval){approved++;point(approval,"approved");const snap=approval.details?.after,qty=snap?.actual_quantity;if(snap?.report_category&&qty!=null&&Number.isFinite(qty)&&qty>=0)categories[snap.report_category]=(categories[snap.report_category]||0)+qty;}
+  const approval=rows.find(e=>e.action==="approved"&&within(e)&&owns(e));if(approval){approved++;point(approval,"approved");const snap=approval.details?.after,qty=snap?.actual_quantity;if(snap?.report_category&&qty!=null&&Number.isFinite(qty)&&qty>=0){const corrected=snap.report_category==="other"&&taskMap.get(taskId)?.report_category==="software_development"&&events.some(e=>e.task_id===taskId&&e.action==="updated"&&Date.parse(e.created_at)>=Date.parse(approval.created_at)&&e.details?.before?.report_category==="other"&&e.details?.after?.report_category==="software_development");const key=corrected?"software_development":snap.report_category;categories[key]=(categories[key]||0)+qty;}}
   if(rows.some(e=>e.action==="changes_requested"&&within(e)&&owns(e)))changes++;
   const first=rows.find(e=>e.action==="waiting_review");if(!first)continue;
   if(owns(first)&&within(first)){const due=first.details?.after?.due_date;if(due){dated++;if(cairoDate(first.created_at)<=due)onTime++;}
@@ -56,7 +70,19 @@ export function taskPerformance(tasks:readonly Task[],events:readonly AnalyticsE
   const decision=rows.find(e=>Date.parse(e.created_at)>=Date.parse(first.created_at)&&["approved","changes_requested"].includes(e.action));
   if(decision&&owns(first)&&within(decision)){reviewed++;if(decision.action==="approved")firstPass++;const h=elapsed(first.created_at,decision.created_at);if(h!==null)reviewWait.push(h);}
  }
- return {assigned,submissions,approved,changes,onTime,dated,firstPass,reviewed,execution:average(execution),executionN:execution.length,reviewWait:average(reviewWait),reviewN:reviewWait.length,days,categories,current};
+ return {assigned,submissions,approved,changes,onTime,dated,firstPass,reviewed,cohortAssigned,cohortApproved,execution:average(execution),executionN:execution.length,reviewWait:average(reviewWait),reviewN:reviewWait.length,days,categories,current};
+}
+/** Live operational queue, separate from historical reporting-period activity. */
+export function currentWorkload(tasks:readonly Task[],events:readonly AnalyticsEvent[],today:string,now:number,owner="all",brand:PerformanceBrand="all"){
+ const active=tasks.filter(t=>!t.deleted_at&&t.status!=="approved"&&(owner==="all"||t.assignee_id===owner)&&(brand==="all"||t.report_brand===brand));
+ const open=active.filter(t=>["todo","in_progress","tomorrow","changes_requested"].includes(t.status));
+ const review=active.filter(t=>t.status==="waiting_review");
+ const overdue=open.filter(t=>!!t.due_date&&t.due_date<today);
+ const dueToday=open.filter(t=>t.due_date===today);
+ const urgent=open.filter(t=>t.report_category==="urgent"||t.priority==="high");
+ const lastSubmit=new Map<string,number>();for(const e of events)if(e.action==="waiting_review"){const ts=Date.parse(e.created_at);if(Number.isFinite(ts)&&ts<=now&&ts>(lastSubmit.get(e.task_id)??-Infinity))lastSubmit.set(e.task_id,ts);}
+ const aged=review.filter(t=>lastSubmit.has(t.id)&&now-lastSubmit.get(t.id)!>=86400000);
+ return {open,review,overdue,dueToday,urgent,aged};
 }
 export function seoPerformance(profile:string,month:string,targets:readonly SeoTarget[],progress:readonly SeoProgress[],hours:readonly SeoHour[],metrics:readonly SeoMetric[]){
  const ts=targets.filter(t=>t.profile_id===profile&&t.month_key===month),sums=new Map<string,number>();
