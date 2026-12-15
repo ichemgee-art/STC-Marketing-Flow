@@ -11,6 +11,7 @@ export function weeklyRowTone(section:WeeklySection,row:(string|number)[]):"posi
 }
 Object.assign(words,{"01 — Design & Content Deliverables Utilization":"المحتوى والتصميم","Design & Content":"المحتوى والتصميم"});
 Object.assign(words,{"02 — Individual Contributions":"إنجازات كل فرد من فريق التصميم والمحتوى","Unattributed work":"أعمال بدون اسم مسؤول مسجل","No approved work":"لا يوجد تنفيذ معتمد"});
+Object.assign(words,{"Assigned tasks":"التاسكات المكلف بها","Approved tasks":"التاسكات المعتمدة","Completion rate":"نسبة الإنجاز"});
 export function reportWord(value:string,lang:ReportLanguage){return lang==="ar"?words[value]??value:value;}
 /** Retired standalone WhatsApp section is omitted even when viewing old archived reports. Stored snapshots remain unchanged. */
 export const visibleWeeklySections=(report:WeeklyPayload)=>report.sections.filter(s=>s.chart!=="seo-target"&&!/^(?:\d+\s*[—–-]\s*)?(?:WhatsApp(?: Messages)?|رسائل واتساب|SEO Monthly Target Performance|أداء التارجت الشهري خلال الفترة)$/i.test(s.title.trim()));
@@ -43,4 +44,9 @@ export function reportGroups(report:WeeklyPayload,lang:ReportLanguage){
  return groups.filter(g=>g.sections.length);
 }
 
-export function memberContributionGroups(section:WeeklySection){const groups=new Map<string,{name:string;total:number;rows:(string|number)[][]}>();for(const row of section.rows){const name=String(row[0]),item=groups.get(name)||{name,total:0,rows:[]};item.total+=Number(row[3])||0;item.rows.push(row);groups.set(name,item);}return [...groups.values()];}
+export function memberContributionGroups(section:WeeklySection){
+ const groups:{name:string;total:number;rows:(string|number)[][];completion?:{assigned:number;approved:number;percent:number|null}}[]=[];
+ for(const row of section.rows){const name=String(row[0]),first=typeof row[4]==="number"&&typeof row[5]==="number";let item=groups.at(-1);if(!item||item.name!==name||first){item={name,total:0,rows:[],...(first?{completion:{assigned:Number(row[4]),approved:Number(row[5]),percent:Number(row[4])>0?Math.round(Number(row[5])/Number(row[4])*100):null}}:{})};groups.push(item);}item.total+=Number(row[3])||0;item.rows.push(row);}
+ return groups;
+}
+export function completionTone(percent:number|null){return percent===null?"neutral":percent===100?"complete":percent===0?"zero":"partial";}

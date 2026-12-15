@@ -89,14 +89,37 @@ export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod
 export type MemberContribution={memberId:string|null;category:string;title:string;quantity:number};
 /** Use the same accepted approval records as the category totals. No credit from carryover,
  * shared login, deleted task or later reassignment. Active content members with zero work remain visible. */
-export function weeklyMemberRows(source:WeeklySource,contributions:MemberContribution[]):WeeklyRow[]{
+export type MemberCompletion={assigned:number;approved:number};
+ /** Task count, not deliverable quantity. Use last assignment as of the report end.
+  * A task reassigned away does not remain in the old assignee's denominator. */
+export function weeklyMemberCompletion(source:WeeklySource,brand:Brand,period:ReportPeriod):Map<string,MemberCompletion>{
+ const active=new Set(source.tasks.filter(t=>!t.deleted_at).map(t=>t.id));
+ const members=new Set(source.team.filter(m=>!m.shared_team).map(m=>m.id));
+ const grouped=new Map<string,any[]>();
+ for(const e of source.events){if(!active.has(e.task_id)||!["assigned","reassigned","approved"].includes(e.action)||!Number.isFinite(Date.parse(e.created_at))||cairoDate(e.created_at)>period.last)continue;const list=grouped.get(e.task_id)||[];list.push(e);grouped.set(e.task_id,list);}
+ const out=new Map<string,MemberCompletion>();
+ for(const events of grouped.values()){
+  events.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||String(a.id??"").localeCompare(String(b.id??"")));
+  const assignment=events.filter(e=>e.action==="assigned"||e.action==="reassigned").at(-1),snap=assignment?.details?.after;
+  if(!assignment||!inReportPeriod(assignment.created_at,period)||snap?.report_brand!==brand||!members.has(snap.assignee_id))continue;
+  const id=snap.assignee_id,item=out.get(id)||{assigned:0,approved:0};item.assigned++;
+  if(events.some(e=>e.action==="approved"&&Date.parse(e.created_at)>=Date.parse(assignment.created_at)&&e.details?.after?.assignee_id===id&&e.details?.after?.report_brand===brand))item.approved++;
+  out.set(id,item);
+ }
+ return out;
+}
+export function weeklyMemberRows(source:WeeklySource,contributions:MemberContribution[],completion=new Map<string,MemberCompletion>()):WeeklyRow[]{
  const specialists=new Set([...source.profiles,...(source.mediaProfiles||[])].map(p=>p.member_id).filter(Boolean));
  const byId=new Map<string,MemberContribution[]>();
  for(const m of source.team)if(m.active===true&&m.role==="member"&&!m.shared_team&&!specialists.has(m.id))byId.set(m.id,[]);
  for(const c of contributions){const id=c.memberId||"";if(!byId.has(id))byId.set(id,[]);byId.get(id)!.push(c);}
+ for(const id of completion.keys())if(!byId.has(id))byId.set(id,[]);
  const name=(id:string)=>{const m=source.team.find(p=>p.id===id);return m&&!m.shared_team?String(m.display_name):"Unattributed work";};
  const groups=[...byId.entries()].sort((a,b)=>name(a[0]).localeCompare(name(b[0]))||a[0].localeCompare(b[0]));
- return groups.flatMap(([id,items])=>{const label=name(id);return items.length?items.slice().sort((a,b)=>workCategories.findIndex(c=>c[0]===a.category)-workCategories.findIndex(c=>c[0]===b.category)||a.title.localeCompare(b.title)).map(c=>[label,cats[c.category],c.title,c.quantity]):[[label,"—","No approved work",0]];});
+ return groups.flatMap(([id,items])=>{const label=name(id),member=source.team.find(m=>m.id===id&&!m.shared_team),score=member?(completion.get(id)||{assigned:0,approved:0}):null;
+  const rows:WeeklyRow[]=items.length?items.slice().sort((a,b)=>workCategories.findIndex(c=>c[0]===a.category)-workCategories.findIndex(c=>c[0]===b.category)||a.title.localeCompare(b.title)).map(c=>[label,cats[c.category],c.title,c.quantity]):[[label,"—","No approved work",0]];
+  return rows.map((row,i)=>[...row,...(i===0&&score?[score.assigned,score.approved,score.assigned?Math.round(score.approved/score.assigned*100)+"%":"—"]:["","",""])]);
+ });
 }
 export type WeeklyTaskDetail={category:string;title:string;assignee:string;submitter:string;quantity:number;urgent:boolean;started:string;submitted:string;duration:string};
 function stamp(v:unknown){return typeof v==="string"&&Number.isFinite(Date.parse(v))?new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(v)):"Not recorded";}
@@ -179,7 +202,7 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
  const mediaRows:WeeklyRow[]=weeklyCampaigns(source,brand,period).filter(({brief})=>selectedCampaigns.includes(brief.id)).map(({brief:b,result:r})=>[r?.campaign_post||b.post_url,r?.campaign_goal||b.instructions||"",r?.daily_budget??"Not recorded",r?.currency||"",r?.start_date||"",r?.end_date||"",r?.results||"Not recorded",r?.status||"Assigned",r?.actual_spend??"Not recorded",r?.results_count??"Not recorded",r?.result_label||""]);
  const sections:WeeklySection[]=[];
  if(hasContent)sections.push({title:"01 — Design & Content Deliverables Utilization",headers:hasCarry?["Work type","Completed quantity","Carried from previous week","Available quantity","Published / used","Next week","Unused","Not classified","Notes"]:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified","Notes"],rows:usageRows});
- if(hasContent)sections.push({title:"02 — Individual Contributions",headers:["Team member","Work type","Task","Completed quantity"],rows:weeklyMemberRows(source,contributions),layout:"member-contributions"});
+ if(hasContent)sections.push({title:"02 — Individual Contributions",headers:["Team member","Work type","Task","Completed quantity","Assigned tasks","Approved tasks","Completion rate"],rows:weeklyMemberRows(source,contributions,weeklyMemberCompletion(source,brand,period)),layout:"member-contributions"});
  if(department==="all"||department==="seo"){
   sections.push({title:"04 — SEO Achievements",headers:["Date","Work performed","Hours worked (h:mm)"],rows:seoRows});
  }
