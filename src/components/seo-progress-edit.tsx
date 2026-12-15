@@ -23,7 +23,7 @@ export default function SeoProgressEdit({entry,qualitative=false,onSaved,onNotic
  }
  return <section className="seo-progress-correction">{!open?<button type="button" className="seo-progress-edit-btn" onClick={begin}><Pencil size={14}/> تعديل الإنجاز</button>:<form className="seo-progress-edit-form" onSubmit={e=>{e.preventDefault();void save();}}>
   {qualitative?<label>حالة التنفيذ<select value={amount} onChange={e=>setAmount(e.target.value)} disabled={busy}><option value="1">تم التنفيذ</option><option value="0">لم يتم التنفيذ</option></select></label>:<label>العدد المنفذ<input type="number" value={amount} min={0} max={1000000} step={1} required onChange={e=>setAmount(e.target.value)} disabled={busy}/></label>}
-  <label>ملاحظة (اختياري)<textarea rows={2} maxLength={3000} value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></label>
+  <label>ملاحظة (اختياري)<textarea rows={4} value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></label>
   {error&&<p role="alert" className="seo-progress-edit-error">{error}</p>}
   <div className="seo-progress-edit-actions"><button type="submit" disabled={busy}><Check size={15}/>{busy?"بنحفظ…":"حفظ التعديل"}</button><button type="button" disabled={busy} onClick={()=>setOpen(false)}><X size={15}/> إلغاء</button></div>
  </form>}</section>;

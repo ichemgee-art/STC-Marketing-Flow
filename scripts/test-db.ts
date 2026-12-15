@@ -246,7 +246,18 @@ async function main() {
   await db.exec(`update public.stc_seo_targets set target_count=null where id='${target}'`);
   await asUser(a);
   const progress=(await db.query<{id:string}>(`insert into public.stc_seo_progress(target_id,work_date,done_count,note) values('${target}','2026-11-23',1,'Test') returning id`)).rows[0].id;
+  // Long Arabic/English achievement notes and many links must round-trip without truncation.
+  const longNote="إضافة صور — add photo\n"+Array.from({length:500},(_,i)=>"https://example.com/store-categories/concrete-admixtures/"+i).join("\n");
+  assert.ok(longNote.length>30000);
+  await db.query(`update public.stc_seo_progress set note=$1 where id='${progress}'`,[longNote]);
+  assert.equal((await db.query<{note:string}>(`select note from public.stc_seo_progress where id='${progress}'`)).rows[0].note,longNote);
   await db.exec(`update public.stc_seo_progress set done_count=0 where id='${progress}'`);
+  const second=(await db.query<{id:string}>(`insert into public.stc_seo_progress(target_id,work_date,done_count,note) values('${target}','2026-11-24',0,$1) returning id`,[longNote])).rows[0].id;
+  assert.equal((await db.query<{note:string}>(`select note from public.stc_seo_progress where id='${second}'`)).rows[0].note,longNote);
+  await asUser(b);
+  assert.equal((await db.query(`update public.stc_seo_progress set note='Unauthorized' where id='${progress}' returning id`)).rows.length,0);
+  await asUser(a);
+  assert.equal((await db.query<{note:string}>(`select note from public.stc_seo_progress where id='${progress}'`)).rows[0].note,longNote);
   assert.equal((await db.query<{done_count:number}>(`select done_count from public.stc_seo_progress where id='${progress}'`)).rows[0].done_count,0);
   await asUser(b);
   assert.equal((await db.query(`update public.stc_seo_progress set done_count=1 where id='${progress}' returning id`)).rows.length,0);
