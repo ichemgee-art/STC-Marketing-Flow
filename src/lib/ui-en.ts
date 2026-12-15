@@ -1387,7 +1387,7 @@ const EN_ENTRIES: [string,string][] = [
   ["أخرى","Other"],
   ["في تاسكات قديمة مش محدد لها شركة. حددي بياناتها من كارت التاسك عشان تظهر في التقرير الصحيح.","Some older tasks have no company assigned. Classify them from their task cards."],
   ["إنجازات المحتوى والتصميم","Content and design achievements"],
-  ["إجمالي المخرجات المعتمدة خلال الفترة. وزعي العدد حسب الاستخدام.","Completed quantities approved during the period. Allocate them by utilization."],
+  ["إجمالي الأعمال المعتمدة خلال الفترة. وزعي العدد حسب الاستخدام.","Completed quantities approved during the period. Allocate them by utilization."],
   ["إجمالي المنفذ","Completed quantity"],
   ["تم النشر أو الاستخدام","Published / used"],
   ["الأسبوع القادم","Next week"],
