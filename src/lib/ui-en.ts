@@ -1517,7 +1517,7 @@ const EN_ENTRIES: [string,string][] = [
   ["في حملات متاحة مش مختارة للتقرير.","Some available campaigns are not selected."],
   ["في حملات متاحة مش مختارة. تكملي التقرير من غيرها؟","Some campaigns are not selected. Continue without them?"],
   ["راجعي الحملات","Review campaigns"],
-  ["كملي التصدير","Continue export"],
+  ["كملي التصدير","Continue export"],["فتح نسخة الطباعة","Open print version"],["التقرير جاهز. اضغطي فتح نسخة الطباعة.","The report is ready. Open the print version."],
   ["تم إلغاء التصدير لمراجعة الحملات.","Export cancelled to review campaigns."],
   ["تنبيهات الأقسام","Department alerts"],
   ["تنبيهات SEO والإعلانات","SEO & advertising alerts"],

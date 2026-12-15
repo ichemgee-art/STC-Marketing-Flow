@@ -9,6 +9,7 @@ import {browserDraftStore,readSelection,readDraft,saveSelection,saveDraft,type S
 import {loadWeeklySource,makeWeeklyReport,brandName,brandLogo,weeklyTotals,weeklySeo,formatSeoDuration,weeklyCampaigns,allocationValues,emptyAllocation,carryoverFromArchives,weeklyUsageRows,weeklyPendingUrgent,weeklyAllocationErrors,type WeeklySection,type WeeklyTaskDetail,type Brand,type WeeklySource,type WeeklyPayload,type WeeklyDepartment} from "@/lib/weekly-report";
 import {buildWeeklyWorkbook} from "@/lib/seo-monthly-export";
 import {buildWeeklyPrintHtml} from "@/lib/weekly-report-print";
+import {prepareWeeklyPdf,createWeeklyPrintFrame} from "@/lib/weekly-pdf-flow";
 import {reportGroups,reportWord,weeklyRowTone,softwareTimingNote,memberContributionGroups,completionTone,localizedSections,type ReportLanguage} from "@/lib/weekly-report-language";
 import {readableError} from "@/lib/workspace-quality";
 import {loadPages} from "@/lib/load-pages";
@@ -94,6 +95,11 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
   }catch(e){if(seq===cloudSeq.current)setCloudMessage(readableError(e));}finally{cloudLock.current=false;}
  }
  const lock=useRef(false);
+ const printFrame=useRef<HTMLIFrameElement|null>(null);
+ const [preparedPdf,setPreparedPdf]=useState<{payload:WeeklyPayload;lang:ReportLanguage;editor:typeof editor;savedId:string|null}|null>(null);
+ const savedId=saved?.id??null,savedIdRef=useRef(savedId);savedIdRef.current=savedId;
+ useEffect(()=>()=>{printFrame.current?.remove();printFrame.current=null;},[]);
+ const pdfReady=preparedPdf&&preparedPdf.editor===editor&&preparedPdf.savedId===savedId;
  const [syncedAt,setSyncedAt]=useState<string>("");
  async function reload(){const [s,a]=await Promise.all([loadWeeklySource(),loadPages((a,b)=>supabase.from("stc_weekly_report_snapshots").select("id,payload,created_at").order("created_at",{ascending:false}).order("id").range(a,b))]);if(a.error)throw a.error;setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));setArchive(a.data as typeof archive);}
  useEffect(()=>{void reload().catch(e=>setErr(readableError(e)));},[]);
@@ -127,7 +133,32 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
   if(editor!==latest.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
   return makeWeeklyReport(s,brand,p,posts,"",notes,department,allocations,selected,carry);
  }
- function exportPdf(){if(lock.current)return;const win=window.open("","_blank");if(!win){setErr("المتصفح منع نافذة PDF. اسمحي بالنوافذ المنبثقة للموقع واضغطي PDF تاني.");return;}win.opener=null;win.document.title="Preparing report";win.document.body.textContent="جاري تجهيز التقرير…";void run(async()=>{try{const payload=await freshReport();if(win.closed)throw Error("نافذة PDF اتقفلت. افتحي التصدير تاني.");printReport(payload,lang,win);}catch(e){if(!win.closed)win.close();throw e;}});}
+ function exportPdf(){
+  if(lock.current)return;
+  const requested=latest.current,archiveId=savedId;
+  setPreparedPdf(null);
+  void run(async()=>prepareWeeklyPdf(freshReport,payload=>{
+   if(requested!==latest.current||archiveId!==savedIdRef.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
+   // Fresh data validation and all confirmations have finished in the current tab.
+   const prepared={payload,lang,editor:requested,savedId:archiveId};
+   setPreparedPdf(prepared);
+   printFrame.current?.remove();printFrame.current=null;
+   try{
+    const frame=createWeeklyPrintFrame(document);
+    printFrame.current=frame;
+    const target=frame.contentWindow;if(!target)throw Error("Print frame unavailable");
+    printReport(payload,lang,target);
+   }catch{printFrame.current?.remove();printFrame.current=null;setErr("التقرير جاهز. اضغطي فتح نسخة الطباعة.");}
+  }));
+ }
+ function openPreparedPdf(){
+  if(lock.current||!pdfReady||!preparedPdf)return;
+  // A separate tab is only an explicit fallback after confirmation, opened on this click.
+  const win=window.open("","_blank");
+  if(!win){setErr("المتصفح منع نافذة PDF. اسمحي بالنوافذ المنبثقة للموقع واضغطي PDF تاني.");return;}
+  win.opener=null;
+  try{printReport(preparedPdf.payload,preparedPdf.lang,win);}catch(e){win.close();setErr(readableError(e));}
+ }
  function archiveReport(){void run(async()=>{const payload=await freshReport();const r=await supabase.from("stc_weekly_report_snapshots").insert({brand:payload.brand,period_start:payload.first,period_end:payload.last,payload,created_by:member.id});if(r.error)throw r.error;await reload();showToast("تم حفظ التقرير في الأرشيف.","success");});}
  async function removeArchive(id:string){if(!(await confirmInCurrentLanguage("حذف التقرير المحفوظ من الأرشيف فقط؟ بيانات التاسكات الأصلية لن تتغير.")))return;void run(async()=>{const r=await supabase.from("stc_weekly_report_snapshots").delete().eq("id",id).select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("Report not found");if(saved?.id===id)setSaved(null);await reload();showToast("تم حذف التقرير.","success");});}
  return <div className="easy-shell" dir="rtl"><header className="easy-header"><div className="wr-brand"><img src={brandLogo(brand)} alt={brandName(brand)}/><strong>تقارير الماركتنج الرسمية</strong></div><DepartmentNotices memberId={member.id}/><button className="easy-btn easy-btn--light" onClick={onBack}><ArrowRight size={18}/> رجوع للتيم</button></header><main className="easy-content wr-page">
@@ -146,8 +177,9 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  <section className="wr-panel"><div className="wr-report-head"><h2>تصدير التقرير</h2><label>لغة التقرير<select value={lang} onChange={e=>setLang(e.target.value as ReportLanguage)}><option value="ar" data-no-translate>العربية</option><option value="en" data-no-translate>English</option></select></label></div>
  {!saved&&<label className="wr-notes-editor">ملاحظات الإدارة (اختياري)<textarea rows={4} placeholder="اكتبي أهم الملاحظات والتوصيات للفترة…" value={notes} onChange={e=>setNotes(e.target.value)}/></label>}
  {!saved&&showContent&&allocationErrors.length>0&&<p className="wr-error" role="alert">راجعي التوزيع قبل التصدير: {allocationErrors.map(e=>reportWord(e.label,"ar")+" (المتاح "+e.available+")").join("، ")}</p>}
- <div className="stc-report-actions"><button className="easy-btn easy-btn--light" disabled={!report} onClick={()=>setPreview(v=>!v)}>{preview?"إخفاء المعاينة":"معاينة التقرير"}</button><button className="easy-btn easy-btn--navy" disabled={busy||!report} onClick={exportPdf}><Download size={16}/> PDF</button><button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={()=>void run(async()=>excel(await freshReport(),lang))}>Excel</button>{!saved&&<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={archiveReport}>حفظ التقرير في الأرشيف</button>}{saved&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(null);setPreview(false);}}>رجوع للتقرير الحالي</button>}</div>
+ <div className="stc-report-actions"><button className="easy-btn easy-btn--light" disabled={!report} onClick={()=>setPreview(v=>!v)}>{preview?"إخفاء المعاينة":"معاينة التقرير"}</button><button className="easy-btn easy-btn--navy" disabled={busy||!report} onClick={exportPdf}><Download size={16}/> PDF</button>{pdfReady&&<button type="button" className="easy-btn easy-btn--light" disabled={busy} onClick={openPreparedPdf}>فتح نسخة الطباعة</button>}<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={()=>void run(async()=>excel(await freshReport(),lang))}>Excel</button>{!saved&&<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={archiveReport}>حفظ التقرير في الأرشيف</button>}{saved&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(null);setPreview(false);}}>رجوع للتقرير الحالي</button>}</div>
  {!saved&&department!=="all"&&<button className="easy-link-btn" disabled={!combined||busy} onClick={()=>{setDepartment("all");setPreview(true);}}>تجهيز التقرير المجمع لكل الأقسام</button>}
+ {busy&&<p className="wr-meta" role="status">جاري تجهيز التقرير…</p>}
  {preview&&report&&<div data-no-translate dir={lang==="ar"?"rtl":"ltr"}><div className="wr-brand"><img src={brandLogo(report.brand)} alt={brandName(report.brand)}/><h3>{report.first} — {report.last}</h3></div>{reportGroups(report,lang).map(g=><div key={g.title}><h3>{g.title}</h3>{g.sections.map((s,k)=><details className="wr-preview-section" key={k} open={!s.title}><summary>{s.title||g.title}</summary><div>{s.layout==="member-contributions"?<MemberCards section={s} lang={lang}/>:<div className="wr-table"><table><thead><tr>{s.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{s.rows.map((row,i)=><tr key={i} className={weeklyRowTone(s,row)}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>{!s.rows.length&&<p>{lang==="ar"?"لا توجد بيانات مسجلة":"No recorded data"}</p>}</div>}</div></details>)}</div>)}{report.notes.trim()&&<section className="wr-notes-box"><h3>{lang==="ar"?"ملاحظات الإدارة":"Management notes"}</h3><p>{report.notes}</p></section>}</div>}</section>
  <details className="wr-panel wr-compact"><summary>أرشيف التقارير الرسمية</summary>{archive.filter(a=>a.payload.brand===brand).map(a=><div className="wr-archive" key={a.id}><span>{a.payload.first} — {a.payload.last}</span><div className="stc-report-actions">{a.payload.formatVersion===2&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(a);setPreview(true);}}>عرض التقرير</button>}{a.payload.formatVersion!==2&&<small>نسخة قديمة</small>}<button className="easy-link-btn easy-danger" disabled={busy} onClick={()=>void removeArchive(a.id)}>حذف التقرير</button></div></div>)}</details>
  </main></div>;
