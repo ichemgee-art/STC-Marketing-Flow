@@ -24,3 +24,5 @@ test("weekly personal completion uses assigned tasks, not quantities; pending, r
  for(const lang of ["ar","en"] as const){const html=buildWeeklyPrintHtml(r,lang,"https://example.com");assert.ok(html.includes('50%'));assert.ok(html.includes('100%'));assert.ok(html.includes('2 / 4'));const book=parseSeoWorkbook(Buffer.from(buildWeeklyWorkbook(r,new Uint8Array([137,80,78,71,13,10,26,10]),lang)));assert.equal(book.sheets[1].cells.G5,"100%");assert.ok(Object.values(book.sheets[1].cells).includes("50%"));}
  const legacy={...r.sections[1],rows:r.sections[1].rows.map(row=>row.slice(0,4))};assert.ok(memberContributionGroups(legacy).every(m=>!m.completion));
 });
+
+test("Arabic weekly print uses simple completed-work wording without deliverable jargon",()=>{const r=makeWeeklyReport(source,"stc",period,{},"","","all");const html=buildWeeklyPrintHtml(r,"ar","https://example.com");assert.ok(html.includes("9 منفذ"));assert.ok(!html.includes("مخرج"));assert.ok(!html.includes("مخرجات"));assert.ok(html.includes("نسبة إنجاز التاسكات"));});
