@@ -44,6 +44,47 @@ async function main() {
     await assert.rejects(db.exec(sql));
   }
   await asUser(manager);
+  // Media plan and final-results reviews are separate and protected by both RLS and triggers.
+  const mediaProfile=(await db.query<{id:string}>(`insert into public.stc_media_profiles(slug,display_name,member_id) values('test-media','Media owner','${a}') returning id`)).rows[0].id;
+  const mediaBrief=(await db.query<{id:string}>(`insert into public.stc_media_briefs(profile_id,post_url,instructions,report_brand) values('${mediaProfile}','https://example.com/ad','Campaign plan','stc') returning id`)).rows[0].id;
+  await asUser(b);
+  assert.equal((await db.query(`select id from public.stc_media_briefs where id='${mediaBrief}'`)).rows.length,0);
+  await denied(`insert into public.stc_media_submissions(brief_id,daily_budget) values('${mediaBrief}',100)`);
+  await asUser(a);
+  await denied(`insert into public.stc_media_submissions(brief_id,daily_budget,final_status,final_views) values('${mediaBrief}',100,'pending_review',10)`);
+  const mediaSubmission=(await db.query<{id:string}>(`insert into public.stc_media_submissions(brief_id,daily_budget,start_date,end_date) values('${mediaBrief}',100,'2026-12-01','2026-12-05') returning id`)).rows[0].id;
+  assert.equal((await db.query(`update public.stc_media_submissions set final_status='pending_review' where id='${mediaSubmission}' returning id`)).rows.length,0);
+  await asUser(manager);
+  await denied(`update public.stc_media_submissions set status='approved',final_views=20 where id='${mediaSubmission}'`);
+  await db.exec(`update public.stc_media_submissions set status='approved' where id='${mediaSubmission}'`);
+  assert.equal((await db.query<{final_status:string}>(`select final_status from public.stc_media_submissions where id='${mediaSubmission}'`)).rows[0].final_status,'not_submitted');
+  await denied(`update public.stc_media_submissions set final_status='pending_review' where id='${mediaSubmission}'`);
+  await asUser(a);
+  await denied(`update public.stc_media_submissions set status='pending_review',daily_budget=999 where id='${mediaSubmission}'`);
+  await denied(`update public.stc_media_submissions set final_status='approved' where id='${mediaSubmission}'`);
+  await denied(`update public.stc_media_submissions set final_status='pending_review',final_engagement_rate=101 where id='${mediaSubmission}'`);
+  await denied(`update public.stc_media_submissions set final_status='pending_review',final_calls=-1 where id='${mediaSubmission}'`);
+  // Submission with all metrics omitted is still valid.
+  await db.exec(`update public.stc_media_submissions set final_status='pending_review' where id='${mediaSubmission}'`);
+  await asUser(manager);
+  assert.equal((await db.query(`select id from public.stc_department_notices where department='media' and kind='waiting_review' and subject_id='${mediaBrief}'`)).rows.length,2);
+  await denied(`update public.stc_media_submissions set final_status='approved',final_views=500 where id='${mediaSubmission}'`);
+  await denied(`update public.stc_media_submissions set final_status='changes_requested' where id='${mediaSubmission}'`);
+  await db.exec(`update public.stc_media_submissions set final_status='changes_requested',final_review_note='Add actual views' where id='${mediaSubmission}'`);
+  await asUser(a);
+  assert.equal((await db.query(`select id from public.stc_department_notices where kind='changes_requested' and subject_id='${mediaBrief}'`)).rows.length,1);
+  await db.exec(`update public.stc_media_submissions set final_status='pending_review',final_views=12345,final_calls=0,final_followers=8,final_messages=42,final_engagement_rate=4.25,final_review_note='',final_reviewed_at=null,final_reviewed_by=null where id='${mediaSubmission}'`);
+  await asUser(b);
+  assert.equal((await db.query(`select id from public.stc_media_submissions where id='${mediaSubmission}'`)).rows.length,0);
+  await asUser(manager);
+  await db.exec(`update public.stc_media_submissions set final_status='approved' where id='${mediaSubmission}'`);
+  const final=(await db.query<any>(`select status,final_status,final_views,final_calls,final_followers,final_messages,final_engagement_rate::text as rate,daily_budget::text as budget from public.stc_media_submissions where id='${mediaSubmission}'`)).rows[0];
+  assert.deepEqual(final,{status:'approved',final_status:'approved',final_views:12345,final_calls:0,final_followers:8,final_messages:42,rate:'4.25',budget:'100.00'});
+  assert.equal((await db.query(`select id from public.stc_media_submission_history where brief_id='${mediaBrief}'`)).rows.length,5);
+  await asUser(a);
+  assert.equal((await db.query(`select id from public.stc_department_notices where kind='approved' and subject_id='${mediaBrief}'`)).rows.length,2);
+  await denied(`update public.stc_media_submissions set final_status='pending_review' where id='${mediaSubmission}'`);
+  await asUser(manager);
   const task = (
     await db.query<{ id: string }>(
       `insert into public.stc_tasks(title,assignee_id,due_date) values('Test','${a}','2026-11-01') returning id`,

@@ -9,7 +9,7 @@ export type SeoProgress={target_id:string;work_date:string;done_count:number};
 export type SeoHour={profile_id:string;work_date:string;start_minutes:number;end_minutes:number};
 export type SeoMetric={id:string;profile_id:string;month_key:string;metric_key:string;before_value:number|null;after_value:number|null;status:string};
 export type MediaBrief={id:string;profile_id:string;created_at:string};
-export type MediaReport={brief_id:string;status:string;actual_spend?:number|null;currency:string;results_count?:number|null;result_label?:string|null;created_at:string;updated_at:string};
+export type MediaReport=import("./media-final-results").FinalResultFields&{brief_id:string;status:string;actual_spend?:number|null;currency:string;results_count?:number|null;result_label?:string|null;created_at:string;updated_at:string};
 export function previousCompanyMonth(month:string){return companyMonthKey(addDays(companyMonthRange(month).first,-1));}
 export const ratio=(n:number,d:number)=>d>0?Math.round(n/d*100):null;
 const elapsed=(a:string,b:string)=>{const n=(Date.parse(b)-Date.parse(a))/3600000;return Number.isFinite(n)&&n>=0?n:null;};
@@ -95,13 +95,16 @@ export function seoPerformance(profile:string,month:string,targets:readonly SeoT
 }
 export function mediaPerformance(briefs:readonly MediaBrief[],reports:readonly MediaReport[],month:string,profile="all"){
  const assigned=briefs.filter(b=>(profile==="all"||b.profile_id===profile)&&inCompanyMonth(cairoDate(b.created_at),month));
- const map=new Map(reports.map(r=>[r.brief_id,r])),rows=assigned.map(b=>({brief:b,report:map.get(b.id)})),accepted=rows.flatMap(r=>r.report?.status==="approved"?[r.report]:[]);
+ const map=new Map(reports.map(r=>[r.brief_id,r])),rows=assigned.map(b=>({brief:b,report:map.get(b.id)})),accepted=rows.flatMap(r=>r.report?.status==="approved"&&(!r.report.final_status||r.report.final_status==="approved")?[r.report]:[]);
  const spend:Record<string,{amount:number;count:number}>={},results:Record<string,number>={},cost:Record<string,{spend:number;results:number;count:number}>={};
- for(const r of accepted){const cur=r.currency?.trim(),label=r.result_label?.trim(),n=r.results_count,amount=r.actual_spend;
-  const validSpend=!!cur&&amount!=null&&Number.isFinite(Number(amount))&&Number(amount)>=0,validResult=!!label&&n!=null&&Number.isFinite(Number(n))&&Number(n)>=0;
+ for(const r of accepted){const cur=r.currency?.trim(),amount=r.final_actual_spend??r.actual_spend;
+  const validSpend=!!cur&&amount!=null&&Number.isFinite(Number(amount))&&Number(amount)>=0;
   if(validSpend){const x=spend[cur]||{amount:0,count:0};x.amount+=Number(amount);x.count++;spend[cur]=x;}
-  if(validResult)results[label]=(results[label]||0)+Number(n);
-  if(validSpend&&validResult&&Number(n)>0){const key=cur+" | "+label,x=cost[key]||{spend:0,results:0,count:0};x.spend+=Number(amount);x.results+=Number(n);x.count++;cost[key]=x;}
+  const metrics:[[string,number|null|undefined],[string,number|null|undefined],[string,number|null|undefined],[string,number|null|undefined]]=[["Views",r.final_views],["Calls",r.final_calls],["Followers",r.final_followers],["Messages",r.final_messages]];
+  const recorded=metrics.some(([,value])=>value!=null)?metrics:[[r.result_label?.trim()||"",r.results_count]] as [string,number|null|undefined][];
+  for(const [label,n] of recorded){const validResult=!!label&&n!=null&&Number.isFinite(Number(n))&&Number(n)>=0;
+   if(validResult)results[label]=(results[label]||0)+Number(n);
+   if(validSpend&&validResult&&Number(n)>0){const key=cur+" | "+label,x=cost[key]||{spend:0,results:0,count:0};x.spend+=Number(amount);x.results+=Number(n);x.count++;cost[key]=x;}}
  }
- return {assigned:assigned.length,reported:rows.filter(r=>r.report).length,approved:accepted.length,pending:rows.filter(r=>r.report?.status==="pending_review").length,changes:rows.filter(r=>r.report?.status==="changes_requested").length,spend,results,cost};
+ return {assigned:assigned.length,reported:rows.filter(r=>r.report).length,approved:accepted.length,pending:rows.filter(r=>r.report?.status==="pending_review"||r.report?.final_status==="pending_review").length,changes:rows.filter(r=>r.report?.status==="changes_requested"||r.report?.final_status==="changes_requested").length,awaitingResults:rows.filter(r=>r.report?.status==="approved"&&r.report?.final_status==="not_submitted").length,spend,results,cost};
 }

@@ -1,4 +1,5 @@
 import {mediaReportAt} from "./media-history";
+import {finalMetrics,mediaStage,metricValue,stageCopy} from "./media-final-results";
 import {validWorkPeriod} from "./seo-hours";
 import {workCategories,workCategoryEnglish,isWorkCategory,workCategoryKey} from "./work-categories";
 import {supabase} from "./supabase";
@@ -6,7 +7,7 @@ import {cairoDate,inReportPeriod,campaignOverlaps,companyMonthRange,inCompanyMon
 export type Brand="stc"|"ichem";
 export type WeeklyDepartment="all"|"content"|"seo"|"media";
 export type Usage={id:string;task_id:string;quantity:number;state:string;activity_date:string;note:string};
-export type WeeklyRow=(string|number)[];export type WeeklySection={title:string;headers:string[];rows:WeeklyRow[];chart?:"seo-target";layout?:"member-contributions"};
+export type WeeklyRow=(string|number)[];export type WeeklySection={title:string;headers:string[];rows:WeeklyRow[];chart?:"seo-target";layout?:"member-contributions"|"media-results"};
 export type WeeklyPayload={brand:Brand;first:string;last:string;sections:WeeklySection[];notes:string;department?:WeeklyDepartment;formatVersion?:2;softwareTiming?:SoftwareTiming};
 export const brandName=(brand:Brand)=>brand==="stc"?"STC":"iChem";
 export const brandLogo=(brand:Brand)=>brand==="stc"?"/stc-logo.png":"/ichem-logo.png";
@@ -199,13 +200,18 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
  const hasCarry=Object.values(carry).some(n=>n>0);
  const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry,true).map(r=>{const a=allocationValues(r.total,allocations[r.key]);if(!a.valid)throw Error("Invalid allocation");const note=allocations[r.key]?.note||"";return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining,note]:[r.label,r.newTotal,...a.values,a.remaining,note];}):[];
  const seoRows:WeeklyRow[]=weeklySeo(source,brand,period).map(r=>[r.date,r.activities.join("\n"),formatSeoDuration(r.minutes)]);
- const mediaRows:WeeklyRow[]=weeklyCampaigns(source,brand,period).filter(({brief})=>selectedCampaigns.includes(brief.id)).map(({brief:b,result:r})=>[r?.campaign_post||b.post_url,r?.campaign_goal||b.instructions||"",r?.daily_budget??"Not recorded",r?.currency||"",r?.start_date||"",r?.end_date||"",r?.results||"Not recorded",r?.status||"Assigned",r?.actual_spend??"Not recorded",r?.results_count??"Not recorded",r?.result_label||""]);
+ const selectedMedia=weeklyCampaigns(source,brand,period).filter(({brief})=>selectedCampaigns.includes(brief.id));
+ const mediaRows:WeeklyRow[]=selectedMedia.map(({brief:b,result:r})=>[r?.campaign_post||b.post_url,r?.campaign_goal||b.instructions||"",r?.daily_budget??"—",r?.currency||"",r?.start_date||"—",r?.end_date||"—",r?.status||"Assigned"]);
+ const finalRows:WeeklyRow[]=selectedMedia.map(({brief:b,result:r})=>[r?.campaign_post||b.post_url,...finalMetrics.map(([key])=>metricValue(r?.[key],key==="final_engagement_rate")),stageCopy[mediaStage(r)].en,r?.final_actual_spend!=null?`${r.final_actual_spend} ${r.currency}`:r?.actual_spend!=null?`${r.actual_spend} ${r.currency}`:"—",[r?.final_notes,r?.results,r?.results_count!=null?`${r.results_count} ${r.result_label||""}`.trim():""].filter(Boolean).join("\n")]);
  const sections:WeeklySection[]=[];
  if(hasContent)sections.push({title:"01 — Design & Content Deliverables Utilization",headers:hasCarry?["Work type","Completed quantity","Carried from previous week","Available quantity","Published / used","Next week","Unused","Not classified","Notes"]:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified","Notes"],rows:usageRows});
  if(hasContent)sections.push({title:"02 — Individual Contributions",headers:["Team member","Work type","Task","Completed quantity","Assigned tasks","Approved tasks","Completion rate"],rows:weeklyMemberRows(source,contributions,weeklyMemberCompletion(source,brand,period)),layout:"member-contributions"});
  if(department==="all"||department==="seo"){
   sections.push({title:"04 — SEO Achievements",headers:["Date","Work performed","Hours worked (h:mm)"],rows:seoRows});
  }
- if(department==="all"||department==="media")sections.push({title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Results","Status","Actual spend","Result count","Result type"],rows:mediaRows});
+ if(department==="all"||department==="media"){
+  sections.push({title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Plan status"],rows:mediaRows});
+  sections.push({title:"Campaign Final Results",layout:"media-results",headers:["Post",...finalMetrics.map(([, ,en])=>en),"Final status","Actual spend","Notes"],rows:finalRows});
+ }
  return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections,...(hasContent&&(softwareTiming.recorded>0||softwareTiming.turnaroundRecorded>0)?{softwareTiming}:{})};
 }

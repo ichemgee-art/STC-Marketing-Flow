@@ -465,7 +465,7 @@ export default function SimpleWorkspace(){
     if(m.data.role==="manager"){
       const [pending,mediaQueue]=await Promise.all([
         loadPages<SeoReview>((a,b)=>supabase.from("stc_seo_metrics").select("id,profile_id,metric_key,month_key,before_value,after_value,status").eq("status","pending_review").order("id").range(a,b)),
-        loadPages((a,b)=>supabase.from("stc_media_submissions").select("id,stc_media_briefs!inner(id,deleted_at)").eq("status","pending_review").is("stc_media_briefs.deleted_at",null).order("id").range(a,b)),
+        loadPages((a,b)=>supabase.from("stc_media_submissions").select("id,stc_media_briefs!inner(id,deleted_at)").or("status.eq.pending_review,final_status.eq.pending_review").is("stc_media_briefs.deleted_at",null).order("id").range(a,b)),
       ]);
       if(activeUser.current===userId&&serial===refreshSerial.current)setQueueError(pending.error?.message||mediaQueue.error?.message||"");
       if(activeUser.current===userId&&serial===refreshSerial.current&&!mediaQueue.error)
