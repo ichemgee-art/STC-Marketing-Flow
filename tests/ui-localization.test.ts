@@ -19,3 +19,7 @@ test("dynamic labels and SEO notifications preserve data",()=>{
  assert.equal(translateText("Gerges · 2026-11 · قبل: 10 · بعد: 20"),"Gerges · 2026-11 · Before: 10 · After: 20");
  assert.equal(translateText("محتوى خاص كتبه الموظف"),"محتوى خاص كتبه الموظف");
 });
+
+test("campaign results disclosure actions translate completely",()=>{
+ for(const [ar,en] of [["إدخال النتائج النهائية","Enter final results"],["مراجعة النتائج النهائية","Review final results"],["عرض النتائج النهائية","View final results"],["إخفاء النتائج النهائية","Hide final results"]])assert.equal(translateText(ar),en);
+});

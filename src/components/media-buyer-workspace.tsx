@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import type {FormEvent} from "react";
 import {
-  ArrowRight,CalendarDays,CheckCircle2,ChevronDown,ChevronUp,ClipboardCheck,Clock3,
+  ArrowRight,BarChart3,CalendarDays,CheckCircle2,ChevronDown,ChevronUp,ClipboardCheck,Clock3,
   ExternalLink,Link2,LogOut,Megaphone,MessageSquareText,
   Pencil,Plus,RefreshCw,Send,Trash2,MoreHorizontal,X,
 } from "lucide-react";
@@ -296,6 +296,9 @@ function MediaHistory({briefId}:{briefId:string}){
 type FinalDraft=Record<FinalMetricKey,string>&{final_actual_spend:string;final_notes:string};
 function FinalResultsPanel({submission,member,manager,onSaved}:{submission:Submission;member:Member;manager:boolean;onSaved:()=>Promise<void>}){
  const stage=mediaStage(submission),editable=!manager&&canEnterFinal(stage);
+ const [expanded,setExpanded]=useState(false);
+ const panelId="mb2-final-results-"+submission.id;
+ const actionLabel=editable?"إدخال النتائج النهائية":manager&&stage==="results_review"?"مراجعة النتائج النهائية":"عرض النتائج النهائية";
  const draftKey="stc:media:final-draft:"+member.id+":"+submission.id;
  const [fields,setFields]=useState<FinalDraft>(()=>{
   const saved=Object.fromEntries(finalMetrics.map(([key])=>[key,submission[key]==null?"":String(submission[key])])) as Record<FinalMetricKey,string>;
@@ -326,7 +329,13 @@ function FinalResultsPanel({submission,member,manager,onSaved}:{submission:Submi
   try{const r=await supabase.from("stc_media_submissions").update({final_status:status,final_review_note:feedback.trim()}).eq("id",submission.id).eq("status","approved").eq("final_status","pending_review").eq("updated_at",submission.updated_at).select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("التقرير اتغير من مكان تاني. حدّث الصفحة.");await onSaved();showToast(status==="approved"?"تم الاعتماد النهائي للحملة.":"تم إرجاع النتائج النهائية للتعديل.");}catch(e){const message=readableError(e);setError(message);showToast(message,"error");}finally{setBusy(false);}
  }
  return <section className="mb2-final-panel" aria-label="النتائج النهائية للحملة">
-  <div className="mb2-final-head"><h4><CheckCircle2 size={17}/> النتائج النهائية للحملة</h4><span className={"mb2-status mb2-status--"+stageCopy[stage].tone}>{stageCopy[stage].ar}</span></div>
+  <div className="mb2-final-head">
+   <button type="button" className="mb2-primary mb2-final-toggle" aria-expanded={expanded} aria-controls={panelId} onClick={()=>setExpanded(open=>!open)}>
+    <BarChart3 size={19} aria-hidden="true"/><span>{expanded?"إخفاء النتائج النهائية":actionLabel}</span><ChevronDown size={18} className="mb2-final-chevron" aria-hidden="true"/>
+   </button>
+   <span className={"mb2-status mb2-status--"+stageCopy[stage].tone}>{stageCopy[stage].ar}</span>
+  </div>
+  <div id={panelId} className="mb2-final-body" hidden={!expanded}>
   {submission.final_review_note&&<p className="mb2-feedback"><b>ملاحظة المدير:</b> {submission.final_review_note}</p>}
   {editable?<form className="mb2-final-form" onSubmit={e=>void save(e)}>
    <p className="mb2-final-help">بعد انتهاء الإعلان، سجّل الأرقام المتاحة. جميع الخانات اختيارية.</p>
@@ -339,6 +348,7 @@ function FinalResultsPanel({submission,member,manager,onSaved}:{submission:Submi
    {stage==="awaiting_results"?<p className="mb2-final-help">تم اعتماد خطة الإعلان. بانتظار أحمد بعد انتهاء الحملة لتسجيل النتائج.</p>:<><div className="mb2-final-grid mb2-final-values">{finalMetrics.map(([key,label])=><div key={key}><span>{label}</span><strong dir="ltr">{metricValue(submission[key],key==="final_engagement_rate")}</strong></div>)}{submission.final_actual_spend!=null&&<div><span>المصروف الفعلي</span><strong dir="ltr">{formatNumber(submission.final_actual_spend)} {submission.currency}</strong></div>}</div>{submission.final_notes&&<p className="mb2-final-notes" dir="auto" data-no-translate>{submission.final_notes}</p>}</>}
    {manager&&stage==="results_review"&&<div className="mb2-review-panel"><label>ملاحظات الاعتماد النهائي<textarea rows={2} maxLength={3000} value={feedback} onChange={e=>setFeedback(e.target.value)}/></label>{error&&<p className="mb2-error" role="alert">{error}</p>}<div className="mb2-form-actions"><button type="button" className="mb2-secondary" disabled={busy} onClick={()=>void review("changes_requested")}>ارجّعي النتائج للتعديل</button><button type="button" className="mb2-primary" disabled={busy} onClick={()=>void review("approved")}><CheckCircle2 size={16}/> اعتماد النتائج النهائي</button></div></div>}
   </>}
+  </div>
  </section>;
 }
 function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy}:{
