@@ -46,3 +46,15 @@ test("open sections, preview, archived report and selection are restored indepen
  assert.ok(saveDraft(restored,id,selection,blankDraft()));
  assert.deepEqual(readStoredDraft(restored,id,selection),blankDraft(),"deliberately empty draft must be distinguishable from missing");
 });
+
+test("PDF selection survives refresh without creating or overwriting the data draft",()=>{
+ const local=storage(),scope=readSelection(local,"nardine","2026-12-17T12:00:00Z");
+ assert.deepEqual(readView(local,"nardine",scope).pdfDepartments,["content","seo","media"]);
+ const draft={...blankDraft(),notes:"Keep notes",allocations:{design:{published:"3",next:"2",unused:"1"}}};
+ saveDraft(local,"nardine",scope,draft);
+ saveView(local,"nardine",scope,{...blankView(),pdfDepartments:["seo","media"]});
+ assert.deepEqual(readView(local,"nardine",scope).pdfDepartments,["seo","media"]);
+ assert.deepEqual(readDraft(local,"nardine",scope),draft);
+ saveView(local,"nardine",scope,{...blankView(),pdfDepartments:[]});
+ assert.deepEqual(readView(local,"nardine",scope).pdfDepartments,[]);
+});

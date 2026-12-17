@@ -4,7 +4,8 @@ import {parseSeoWorkbook} from "../src/lib/seo-workbook";
 import {test} from "node:test";import assert from "node:assert/strict";
 import {workCategories,workCategoryKey} from "../src/lib/work-categories";
 import {weeklyTotals,weeklyUsageRows,weeklyPendingUrgent,makeWeeklyReport,carryoverFromArchives,type WeeklySource} from "../src/lib/weekly-report";
-import {localizedSections} from "../src/lib/weekly-report-language";
+import {localizedSections,reportGroups} from "../src/lib/weekly-report-language";
+import {selectArchivedPdfDepartments} from "../src/lib/weekly-pdf-sections";
 import {reportDetails} from "../src/lib/report-localization";
 import {reportPeriod} from "../src/lib/report-period";
 const period=reportPeriod("2026-11-26","2026-12-02");
@@ -38,3 +39,35 @@ test("audited Other to software correction preserves the original period and cou
  }});
 
 test("print and social designs stay independent, including allocations and old archive carryover",()=>{const ss={...source,events:source.events.filter(e=>["design","print_design"].includes(e.details.after.report_category))};const r=makeWeeklyReport(ss,"stc",period,{},"","","content",{design:{published:"1",next:"0",unused:"0",note:"Social"},print_design:{published:"0",next:"2",unused:"0",note:"Print"}});assert.deepEqual(r.sections[0].rows.slice(0,2),[["Social Media Graphic Design",1,1,0,0,0,"Social"],["Print Graphic Design",2,0,2,0,0,"Print"]]);assert.equal(workCategoryKey("Graphic Design"),"design");assert.equal(workCategoryKey("تصميم جرافيك"),"design");assert.equal(workCategoryKey("Print Graphic Design"),"print_design");assert.equal(weeklyTotals(ss,"ichem",period).rows.length,0);});
+
+test("approved Cards quantity correction is counted on the original approval date, not twice",()=>{
+ const before={id:"card",title:"Cards",assignee_id:"esraa",status:"approved",...snapshot("design",1,"ichem"),requested_quantity:1};
+ const after={...before,actual_quantity:4,requested_quantity:4};
+ const approval={id:"approval",task_id:"card",action:"approved",created_at:"2026-12-15T07:28:07Z",details:{after:before}};
+ const correction={id:"correction",task_id:"card",action:"updated",created_at:"2026-12-17T13:48:10Z",details:{before,after}};
+ const data={...source,tasks:[after],team:[{id:"esraa",display_name:"Esraa",role:"member",active:true}],events:[approval,correction]};
+ const original=reportPeriod("2026-12-15","2026-12-15");
+ assert.equal(weeklyTotals(data,"ichem",original).rows[0].total,4);
+ assert.equal(weeklyTotals(data,"ichem",original).contributions[0].quantity,4);
+ assert.equal(weeklyTotals(data,"ichem",reportPeriod("2026-12-17","2026-12-17")).rows.length,0);
+ assert.equal(weeklyTotals({...data,events:[approval]},"ichem",original).rows[0].total,1,"do not infer an unaudited correction from the current card");
+ const later={...correction,id:"later",created_at:"2026-12-18T10:00:00Z",details:{before:after,after:{...after,actual_quantity:2,requested_quantity:2}}};
+ assert.equal(weeklyTotals({...data,tasks:[later.details.after],events:[approval,correction,later]},"ichem",original).rows[0].total,2);
+ assert.equal(approval.details.after.actual_quantity,1,"original approval event remains immutable");
+});
+
+test("PDF department choices keep notes and exclude unselected sections, including invalid unselected allocations",()=>{
+ const invalid={design:{published:"9999",next:"0",unused:"0",note:"Unchanged allocation"}};
+ const subset=makeWeeklyReport(source,"stc",period,{},"","Keep management notes","all",invalid,[],{},["seo","media"]);
+ assert.deepEqual(subset.sections.map(s=>s.title),["04 — SEO Achievements","05 — Paid Campaigns","Campaign Final Results"]);
+ assert.equal(subset.notes,"Keep management notes");
+ assert.deepEqual(reportGroups(subset,"en").map(g=>g.title),["1. SEO","2. Paid Campaigns"]);
+ const html=buildWeeklyPrintHtml(subset,"en","https://example.com");
+ assert.ok(html.includes("Keep management notes"));assert.ok(html.includes("SEO"));assert.ok(!html.includes("Design &amp; Content Achievements"));
+ const all=makeWeeklyReport(source,"stc",period,{},"","Original notes","all");
+ const onlyContent=selectArchivedPdfDepartments(all,["content"]);
+ assert.equal(onlyContent.department,"content");assert.equal(onlyContent.sections.length,2);
+ assert.equal(all.sections.length,5);assert.equal(onlyContent.notes,all.notes);
+ const onlyMedia=makeWeeklyReport(source,"stc",period,{},"","","all",{},[],{},["media"]);
+ assert.equal(onlyMedia.department,"media");assert.equal(onlyMedia.sections.length,2);
+});

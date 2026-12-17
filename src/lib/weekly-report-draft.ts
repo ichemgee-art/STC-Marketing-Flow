@@ -1,12 +1,13 @@
 import type {Allocations,Brand,WeeklyDepartment} from "./weekly-report";
 import type {ReportLanguage} from "./weekly-report-language";
 import {isWorkCategory} from "./work-categories";
+import {normalizePdfDepartments,type PdfDepartment} from "./weekly-pdf-sections";
 import {addDays,cairoDate} from "./report-period";
 export type Selection={brand:Brand;first:string;last:string;department:WeeklyDepartment;lang:ReportLanguage};
 export type Draft={allocations:Allocations;posts:Record<string,string>;notes:string;selected:string[]};
 type Store=Pick<Storage,"getItem"|"setItem">&Partial<Pick<Storage,"removeItem">>;
-export type ReportView={preview:boolean;openCategories:string[];urgentOpen:boolean;archiveOpen:boolean;archiveId:string|null;previewSections:Record<string,boolean>};
-export const blankView=():ReportView=>({preview:false,openCategories:[],urgentOpen:false,archiveOpen:false,archiveId:null,previewSections:{}});
+export type ReportView={preview:boolean;openCategories:string[];urgentOpen:boolean;archiveOpen:boolean;archiveId:string|null;previewSections:Record<string,boolean>;pdfDepartments:PdfDepartment[]};
+export const blankView=():ReportView=>({preview:false,openCategories:[],urgentOpen:false,archiveOpen:false,archiveId:null,previewSections:{},pdfDepartments:normalizePdfDepartments(undefined)});
 export const blankDraft=():Draft=>({allocations:{},posts:{},notes:"",selected:[]});
 const prefix="stc:weekly-draft:v1:";
 export const selectionKey=(id:string)=>prefix+id+":selection";
@@ -38,7 +39,7 @@ export function readDraft(store:Store|null,id:string,selection:Selection):Draft{
 export const viewKey=(id:string,s:Selection)=>draftKey(id,s)+":view";
 export function readView(store:Store|null,id:string,s:Selection):ReportView{
  const v=read(store,viewKey(id,s));if(!isObject(v))return blankView();
- return {preview:v.preview===true,openCategories:Array.isArray(v.openCategories)?v.openCategories.filter((k):k is string=>typeof k==="string"&&isWorkCategory(k)):[],urgentOpen:v.urgentOpen===true,archiveOpen:v.archiveOpen===true,archiveId:typeof v.archiveId==="string"?v.archiveId:null,previewSections:isObject(v.previewSections)?Object.fromEntries(Object.entries(v.previewSections).filter((e):e is [string,boolean]=>typeof e[1]==="boolean")):{}};
+ return {preview:v.preview===true,openCategories:Array.isArray(v.openCategories)?v.openCategories.filter((k):k is string=>typeof k==="string"&&isWorkCategory(k)):[],urgentOpen:v.urgentOpen===true,archiveOpen:v.archiveOpen===true,archiveId:typeof v.archiveId==="string"?v.archiveId:null,previewSections:isObject(v.previewSections)?Object.fromEntries(Object.entries(v.previewSections).filter((e):e is [string,boolean]=>typeof e[1]==="boolean")):{},pdfDepartments:normalizePdfDepartments(v.pdfDepartments)};
 }
 export const saveView=(store:Store|null,id:string,s:Selection,view:ReportView)=>write(store,viewKey(id,s),view);
 export const saveSelection=(store:Store|null,id:string,selection:Selection)=>write(store,selectionKey(id),selection);

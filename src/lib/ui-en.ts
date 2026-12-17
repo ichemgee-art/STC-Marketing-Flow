@@ -1606,6 +1606,10 @@ const EN_ENTRIES: [string,string][] = [
   ["بانتظار النتائج النهائية","Awaiting final results"],
   ["اختر اليوم","Select day"],
   ["راجع الأرقام. القيم اختيارية ويجب أن تكون غير سالبة وفي النطاق المسموح.","Check the metrics. Values are optional and must be non-negative and within the allowed range."],
+  ["تعديل العدد","Edit quantity"],
+  ["تم حفظ تعديل العدد بدون تغيير الاعتماد.","Quantity updated without changing approval."],
+  ["الأقسام في ملف PDF","Departments to include in PDF"],
+  ["اختاري قسم واحد على الأقل للـ PDF.","Select at least one department for PDF."],
 ];
 export const UI_EN: Record<string,string> = Object.fromEntries(EN_ENTRIES);
 export const UI_EN_ENTRIES = Object.entries(UI_EN)

@@ -3,6 +3,7 @@ import {finalMetrics,mediaStage,metricValue,stageCopy} from "./media-final-resul
 import {validWorkPeriod} from "./seo-hours";
 import {workCategories,workCategoryEnglish,isWorkCategory,workCategoryKey} from "./work-categories";
 import {supabase} from "./supabase";
+import type {PdfDepartment} from "./weekly-pdf-sections";
 import {cairoDate,inReportPeriod,campaignOverlaps,companyMonthRange,inCompanyMonth,type ReportPeriod} from "./report-period";
 export type Brand="stc"|"ichem";
 export type WeeklyDepartment="all"|"content"|"seo"|"media";
@@ -69,8 +70,15 @@ export function weeklyTotals(source:WeeklySource,brand:Brand,period:ReportPeriod
   if(!current||current.deleted_at)continue;
   // An explicit historical snapshot is authoritative, even when it is incomplete.
   // Legacy events without a snapshot can use a current row only if there is no
-  // recorded later update; never borrow quantities from a later correction.
-  const t=snap&&typeof snap==="object"?snap:current&&(!current.updated_at||Date.parse(current.updated_at)<=Date.parse(approved.created_at))?current:null;
+  // recorded later update. Quantity-only corrections are taken from audited approved-to-approved changes.
+  let t=snap&&typeof snap==="object"?snap:current&&(!current.updated_at||Date.parse(current.updated_at)<=Date.parse(approved.created_at))?current:null;
+  if(t&&current.status==="approved"){
+   const correction=source.events.filter(e=>{
+    const before=e.details?.before,after=e.details?.after;
+    return e.task_id===approved.task_id&&e.action==="updated"&&Date.parse(e.created_at)>=Date.parse(approved.created_at)&&before?.status==="approved"&&after?.status==="approved"&&before.report_brand===after.report_brand&&after.report_brand===t.report_brand&&before.report_category===after.report_category&&before.assignee_id===after.assignee_id&&after.assignee_id===t.assignee_id&&before.actual_quantity!==after.actual_quantity&&Number.isSafeInteger(after.actual_quantity)&&after.actual_quantity>=0&&after.actual_quantity<=1000000;
+   }).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id??"").localeCompare(String(a.id??"")))[0];
+   if(correction)t={...t,actual_quantity:correction.details.after.actual_quantity};
+  }
   if(t?.report_brand!=="stc"&&t?.report_brand!=="ichem"){missing++;continue;}
   if(t.report_brand!==brand)continue;
   if(!isWorkCategory(t.report_category)||t.actual_quantity==null||t.actual_quantity===""||!Number.isSafeInteger(Number(t.actual_quantity))||Number(t.actual_quantity)<0||Number(t.actual_quantity)>1000000){unknown++;continue;}
@@ -194,9 +202,10 @@ export function weeklySeoTargets(source:WeeklySource,brand:Brand,period:ReportPe
  return result.sort((a,b)=>a.month.localeCompare(b.month)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
 }
 export const formatSeoDuration=(minutes:number)=>Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0");
-export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,_legacyPosts:Record<string,string>,_legacyWhatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={}):WeeklyPayload{
+export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPeriod,_legacyPosts:Record<string,string>,_legacyWhatsapp:string,notes:string,department:WeeklyDepartment="all",allocations:Allocations={},selectedCampaigns:string[]=[],carry:Carryover={},includedPdfDepartments?:readonly PdfDepartment[]):WeeklyPayload{
  const {rows,softwareTiming,contributions}=weeklyTotals(source,brand,period);
- const hasContent=department==="all"||department==="content";
+ const included=(key:PdfDepartment)=>department===key||(department==="all"&&(!includedPdfDepartments||includedPdfDepartments.includes(key)));
+ const hasContent=included("content");
  const hasCarry=Object.values(carry).some(n=>n>0);
  const usageRows:WeeklyRow[]=hasContent?weeklyUsageRows(rows,carry,true).map(r=>{const a=allocationValues(r.total,allocations[r.key]);if(!a.valid)throw Error("Invalid allocation");const note=allocations[r.key]?.note||"";return hasCarry?[r.label,r.newTotal,r.carried,r.total,...a.values,a.remaining,note]:[r.label,r.newTotal,...a.values,a.remaining,note];}):[];
  const seoRows:WeeklyRow[]=weeklySeo(source,brand,period).map(r=>[r.date,r.activities.join("\n"),formatSeoDuration(r.minutes)]);
@@ -206,12 +215,13 @@ export function makeWeeklyReport(source:WeeklySource,brand:Brand,period:ReportPe
  const sections:WeeklySection[]=[];
  if(hasContent)sections.push({title:"01 — Design & Content Deliverables Utilization",headers:hasCarry?["Work type","Completed quantity","Carried from previous week","Available quantity","Published / used","Next week","Unused","Not classified","Notes"]:["Work type","Completed quantity","Published / used","Next week","Unused","Not classified","Notes"],rows:usageRows});
  if(hasContent)sections.push({title:"02 — Individual Contributions",headers:["Team member","Work type","Task","Completed quantity","Assigned tasks","Approved tasks","Completion rate"],rows:weeklyMemberRows(source,contributions,weeklyMemberCompletion(source,brand,period)),layout:"member-contributions"});
- if(department==="all"||department==="seo"){
+ if(included("seo")){
   sections.push({title:"04 — SEO Achievements",headers:["Date","Work performed","Hours worked (h:mm)"],rows:seoRows});
  }
- if(department==="all"||department==="media"){
+ if(included("media")){
   sections.push({title:"05 — Paid Campaigns",headers:["Post","Goal","Daily budget","Currency","From","To","Plan status"],rows:mediaRows});
   sections.push({title:"Campaign Final Results",layout:"media-results",headers:["Post",...finalMetrics.map(([, ,en])=>en),"Final status","Actual spend","Notes"],rows:finalRows});
  }
- return {brand,first:period.first,last:period.last,notes,department,formatVersion:2,sections,...(hasContent&&(softwareTiming.recorded>0||softwareTiming.turnaroundRecorded>0)?{softwareTiming}:{})};
+ const outputDepartment=department==="all"&&includedPdfDepartments?.length===1?includedPdfDepartments[0]:department;
+ return {brand,first:period.first,last:period.last,notes,department:outputDepartment,formatVersion:2,sections,...(hasContent&&(softwareTiming.recorded>0||softwareTiming.turnaroundRecorded>0)?{softwareTiming}:{})};
 }

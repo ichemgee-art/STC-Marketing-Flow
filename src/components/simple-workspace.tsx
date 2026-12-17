@@ -84,6 +84,9 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
   async function rebaseText(){if(!await confirmInCurrentLanguage("في نسخة أحدث من المحتوى. هل تريد الاحتفاظ بمسودتك وتعديلها على أحدث نسخة؟",{title:"تعارض في التعديل",confirmText:"احتفظ بمسودتي",tone:"normal"}))return;textVersion.current=task.version;persistTexts(texts,task.version);setTexts([...texts]);setErr("");}
 
   const editVersion=useRef(task.version);
+  const [quantityEdit,setQuantityEdit]=useState(false);
+  const quantityVersion=useRef(task.version);
+  const quantityLock=useRef(false);
   const [taskEvents,setTaskEvents]=useState<{id:string;actor_id:string|null;action:string;created_at:string}[]>([]);
   useEffect(()=>{
     try{if(note)sessionStorage.setItem(noteKey,note);else sessionStorage.removeItem(noteKey);}catch{}
@@ -194,6 +197,25 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
       <div className="easy-note-edit-actions"><button type="button" className="easy-btn easy-btn--navy" disabled={busy||!noteEdit.body.trim()} onClick={()=>void saveEditedNote()}><Check size={15}/> حفظ الملاحظة</button><button type="button" className="easy-link-btn" disabled={busy} onClick={()=>setNoteEdit(null)}>إلغاء</button></div>
     </div>:<><p data-no-translate>{body}</p>{allowed&&<div className="easy-note-edit-actions easy-note-edit-button"><button type="button" className="easy-link-btn" disabled={busy||!!noteEdit} onClick={()=>beginNoteEdit(id,body,version)}><Pencil size={14}/> تعديل الملاحظة</button><button type="button" className="easy-link-btn easy-danger" disabled={busy||!!noteEdit} onClick={()=>void deleteNote(id,version)}><Trash2 size={14}/> حذف الملاحظة</button></div>}</>;
   }
+  async function saveApprovedQuantity(form:HTMLFormElement){
+    if(!manager||task.status!=="approved"||task.deleted_at||quantityLock.current||busy)return;
+    const f=new FormData(form),requested=String(f.get("requested")??"").trim(),completed=String(f.get("completed")??"").trim();
+    const requested_quantity=Number(requested),actual_quantity=Number(completed);
+    if(!requested||!completed||!Number.isSafeInteger(requested_quantity)||requested_quantity<1||requested_quantity>1000000||!Number.isSafeInteger(actual_quantity)||actual_quantity<0||actual_quantity>1000000){setErr("اكتب العدد المنفذ بشكل صحيح.");return;}
+    quantityLock.current=true;
+    try{
+      await run(async()=>{
+        if(quantityVersion.current!==task.version)throw Error("التاسك اتغيّر من حساب تاني. اقفله وافتحه تاني.");
+        const usage=await loadPages<{quantity:number}>((a,b)=>supabase.from("stc_deliverable_usage").select("quantity").eq("task_id",task.id).order("id").range(a,b));
+        if(usage.error)throw usage.error;
+        if(actual_quantity<usage.data.reduce((sum,row)=>sum+row.quantity,0))throw Error("العدد أقل من الاستخدام المسجل.");
+        const r=await supabase.from("stc_tasks").update({requested_quantity,actual_quantity}).eq("id",task.id).eq("version",quantityVersion.current).eq("status","approved").is("deleted_at",null).select("id");
+        if(r.error)throw r.error;
+        if(r.data?.length!==1)throw Error("التاسك اتغيّر من حساب تاني. اقفله وافتحه تاني.");
+        setQuantityEdit(false);
+      },"تم حفظ تعديل العدد بدون تغيير الاعتماد.",false);
+    }finally{quantityLock.current=false;}
+  }
   async function saveEdit(form:HTMLFormElement){
     const f=new FormData(form);
     await run(async()=>{
@@ -252,6 +274,12 @@ function TaskDialog({task,member,team,close,refresh,notify}:{task:Task;member:Me
       </div>}
       {!edit&&!manager&&!textTask&&task.report_brand&&task.report_category&&task.status!=="approved"&&task.status!=="waiting_review"&&<label className="wr-quantity">العدد المنفذ<input type="number" min={1} max={1000000} value={actual} onChange={e=>setActual(e.target.value)}/></label>}
       {task.report_brand&&<p className="wr-meta">{task.report_brand==="stc"?"STC":"iChem"} · {task.actual_quantity??"—"} / {task.requested_quantity??"—"}</p>}
+      {manager&&task.status==="approved"&&task.report_brand&&task.report_category&&!task.deleted_at&&<div className="easy-past-note">
+        {!quantityEdit?<button type="button" className="easy-link-btn" disabled={busy} onClick={()=>{quantityVersion.current=task.version;setErr("");setQuantityEdit(true);}}><Pencil size={16}/> تعديل العدد</button>:<form className="easy-form" onSubmit={e=>{e.preventDefault();void saveApprovedQuantity(e.currentTarget);}}>
+          <div className="wr-fields"><label>العدد المطلوب<input name="requested" type="number" min={1} max={1000000} step={1} required defaultValue={task.requested_quantity??1} disabled={busy}/></label><label>العدد المنفذ<input name="completed" type="number" min={0} max={1000000} step={1} required defaultValue={task.actual_quantity??0} disabled={busy}/></label></div>
+          <div className="easy-tool-buttons"><button className="easy-btn easy-btn--navy" type="submit" disabled={busy}><Check size={16}/> حفظ التعديل</button><button className="easy-link-btn" type="button" disabled={busy} onClick={()=>setQuantityEdit(false)}>إلغاء</button></div>
+        </form>}
+      </div>}
       {!edit&&task.status!=="approved"&&<div className="easy-dialog-actions">
         {!manager&&task.status!=="waiting_review"&&<>
           {task.status!=="in_progress"&&<button className="easy-btn easy-btn--light" disabled={busy} onClick={()=>void change("in_progress")}>بدأت أشتغل عليها</button>}

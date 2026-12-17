@@ -10,6 +10,7 @@ import {loadWeeklySource,makeWeeklyReport,brandName,brandLogo,weeklyTotals,weekl
 import {buildWeeklyWorkbook} from "@/lib/seo-monthly-export";
 import {buildWeeklyPrintHtml} from "@/lib/weekly-report-print";
 import {prepareWeeklyPdf,createWeeklyPrintFrame} from "@/lib/weekly-pdf-flow";
+import {pdfDepartmentKeys,normalizePdfDepartments,selectArchivedPdfDepartments,type PdfDepartment} from "@/lib/weekly-pdf-sections";
 import {reportGroups,reportWord,weeklyRowTone,softwareTimingNote,memberContributionGroups,completionTone,localizedSections,type ReportLanguage} from "@/lib/weekly-report-language";
 import {readableError} from "@/lib/workspace-quality";
 import {loadPages} from "@/lib/load-pages";
@@ -50,12 +51,16 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  const [source,setSource]=useState<WeeklySource|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[archive,setArchive]=useState<{id:string;payload:WeeklyPayload;created_at:string}[]>([]);
  const [view,setView]=useState(()=>readView(browserDraftStore(),member.id,editor.selection)),viewRef=useRef(view);
  const preview=view.preview,saved=archive.find(a=>a.id===view.archiveId&&a.payload.brand===brand&&a.payload.formatVersion===2)??null;
+ const combinedPdf=saved?saved.payload.department==="all":department==="all";
+ const pdfKey=combinedPdf?view.pdfDepartments.join(","):"single";
+ const pdfKeyRef=useRef(pdfKey);pdfKeyRef.current=pdfKey;
  function updateView(patch:Partial<ReportView>){
   const current=viewRef.current,next={...current,...patch};
   if(JSON.stringify(current)===JSON.stringify(next))return;
   viewRef.current=next;setView(next);
   if(!saveView(browserDraftStore(),member.id,latest.current.selection,next))setStorageError(true);
  }
+ function togglePdfDepartment(key:PdfDepartment,checked:boolean){const old=viewRef.current.pdfDepartments;updateView({pdfDepartments:normalizePdfDepartments(checked?[...old,key]:old.filter(k=>k!==key))});}
  const setPreview=(value:boolean|((old:boolean)=>boolean))=>updateView({preview:typeof value==="function"?value(viewRef.current.preview):value});
  const setSaved=(value:{id:string}|null)=>updateView({archiveId:value?.id??null});
  function setCategoryOpen(key:string,open:boolean){
@@ -141,10 +146,10 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  }
  const lock=useRef(false);
  const printFrame=useRef<HTMLIFrameElement|null>(null);
- const [preparedPdf,setPreparedPdf]=useState<{payload:WeeklyPayload;lang:ReportLanguage;editor:typeof editor;savedId:string|null}|null>(null);
+ const [preparedPdf,setPreparedPdf]=useState<{payload:WeeklyPayload;lang:ReportLanguage;editor:typeof editor;savedId:string|null;pdfKey:string}|null>(null);
  const savedId=saved?.id??null,savedIdRef=useRef(savedId);savedIdRef.current=savedId;
  useEffect(()=>()=>{printFrame.current?.remove();printFrame.current=null;},[]);
- const pdfReady=preparedPdf&&preparedPdf.editor===editor&&preparedPdf.savedId===savedId;
+ const pdfReady=preparedPdf&&preparedPdf.editor===editor&&preparedPdf.savedId===savedId&&preparedPdf.pdfKey===pdfKey;
  const [syncedAt,setSyncedAt]=useState<string>("");
  async function reload(){const [s,a]=await Promise.all([loadWeeklySource(),loadPages((a,b)=>supabase.from("stc_weekly_report_snapshots").select("id,payload,created_at").order("created_at",{ascending:false}).order("id").range(a,b))]);if(a.error)throw a.error;setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));setArchive(a.data as typeof archive);}
  useEffect(()=>{void reload().catch(e=>setErr(readableError(e)));},[]);
@@ -164,28 +169,32 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  const active=valid&&source&&period?makeWeeklyReport(source,brand,period,posts,"",notes,department,allocations,selected,carry):null;
  const combined=contentValid&&source&&period?makeWeeklyReport(source,brand,period,posts,"",notes,"all",allocations,selected,carry):null;
  const report=saved?.payload??active;
+ const canExportPdf=combinedPdf?view.pdfDepartments.length>0&&(!!saved||!!source&&!!period&&(!view.pdfDepartments.includes("content")||contentValid)):!!report;
  const memberSection=source&&period&&showContent?localizedSections(makeWeeklyReport(source,brand,period,{},"","","content",{},[],carry),"ar").find(s=>s.layout==="member-contributions"):undefined;
  const changeAllocation=(key:string,field:keyof typeof emptyAllocation,value:string)=>setAllocations(old=>({...old,[key]:{...(old[key]||emptyAllocation),[field]:value}}));
- async function freshReport(){
-  if(saved)return saved.payload;
+ async function freshReport(pdfSelection?:readonly PdfDepartment[]){
+  if(pdfSelection&&!pdfSelection.length)throw Error("اختاري قسم واحد على الأقل للـ PDF.");
+  if(saved)return pdfSelection?selectArchivedPdfDepartments(saved.payload,pdfSelection):saved.payload;
   const editor=latest.current,[s,a]=await Promise.all([loadWeeklySource(),loadPages<{id:string;payload:WeeklyPayload;created_at:string}>((x,y)=>supabase.from("stc_weekly_report_snapshots").select("id,payload,created_at").order("created_at",{ascending:false}).order("id").range(x,y))]);if(a.error)throw a.error;setArchive(a.data);setSource(s);setSyncedAt(new Date().toLocaleString("ar-EG",{timeZone:"Africa/Cairo",hour12:true}));
   if(editor!==latest.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
   const {brand,first,last,department}=editor.selection;const {posts,notes,allocations,selected}=editor.draft;
   const p=reportPeriod(first,last);const totals=weeklyTotals(s,brand,p),carry=carryoverFromArchives(a.data,brand,p);
-  if((department==="all"||department==="content")&&weeklyAllocationErrors(weeklyUsageRows(totals.rows,carry,true),allocations).length>0)throw Error("الأرقام اتغيرت. راجعي توزيع الأعمال المنفذة قبل التصدير.");
+  const includes=(key:PdfDepartment)=>department===key||department==="all"&&(!pdfSelection||pdfSelection.includes(key));
+  if(includes("content")&&weeklyAllocationErrors(weeklyUsageRows(totals.rows,carry,true),allocations).length>0)throw Error("الأرقام اتغيرت. راجعي توزيع الأعمال المنفذة قبل التصدير.");
   const omitted=weeklyCampaigns(s,brand,p).filter(c=>!selected.includes(c.brief.id)).length;
-  if((department==="all"||department==="media")&&omitted&&!await confirmInCurrentLanguage("في حملات متاحة مش مختارة. تكملي التقرير من غيرها؟",{title:"راجعي الحملات",confirmText:"كملي التصدير",tone:"normal"}))throw Error("تم إلغاء التصدير لمراجعة الحملات.");
+  if(includes("media")&&omitted&&!await confirmInCurrentLanguage("في حملات متاحة مش مختارة. تكملي التقرير من غيرها؟",{title:"راجعي الحملات",confirmText:"كملي التصدير",tone:"normal"}))throw Error("تم إلغاء التصدير لمراجعة الحملات.");
   if(editor!==latest.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
-  return makeWeeklyReport(s,brand,p,posts,"",notes,department,allocations,selected,carry);
+  return makeWeeklyReport(s,brand,p,posts,"",notes,department,allocations,selected,carry,pdfSelection);
  }
  function exportPdf(){
   if(lock.current)return;
-  const requested=latest.current,archiveId=savedId;
+  const requested=latest.current,archiveId=savedId,selection=combinedPdf?[...viewRef.current.pdfDepartments]:undefined,requestedPdfKey=pdfKey;
+  if(!canExportPdf)return;
   setPreparedPdf(null);
-  void run(async()=>prepareWeeklyPdf(freshReport,payload=>{
-   if(requested!==latest.current||archiveId!==savedIdRef.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
+  void run(async()=>prepareWeeklyPdf(()=>freshReport(selection),payload=>{
+   if(requested!==latest.current||archiveId!==savedIdRef.current||requestedPdfKey!==pdfKeyRef.current)throw Error("الفترة أو المسودة اتغيرت أثناء التحديث. حاولي تاني.");
    // Fresh data validation and all confirmations have finished in the current tab.
-   const prepared={payload,lang,editor:requested,savedId:archiveId};
+   const prepared={payload,lang,editor:requested,savedId:archiveId,pdfKey:requestedPdfKey};
    setPreparedPdf(prepared);
    printFrame.current?.remove();printFrame.current=null;
    try{
@@ -222,7 +231,8 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  <section className="wr-panel"><div className="wr-report-head"><h2>تصدير التقرير</h2><label>لغة التقرير<select value={lang} onChange={e=>setLang(e.target.value as ReportLanguage)}><option value="ar" data-no-translate>العربية</option><option value="en" data-no-translate>English</option></select></label></div>
  {!saved&&<label className="wr-notes-editor">ملاحظات الإدارة (اختياري)<textarea rows={4} placeholder="اكتبي أهم الملاحظات والتوصيات للفترة…" value={notes} onChange={e=>setNotes(e.target.value)}/></label>}
  {!saved&&showContent&&allocationErrors.length>0&&<p className="wr-error" role="alert">راجعي التوزيع قبل التصدير: {allocationErrors.map(e=>reportWord(e.label,"ar")+" (المتاح "+e.available+")").join("، ")}</p>}
- <div className="stc-report-actions"><button className="easy-btn easy-btn--light" disabled={!report} onClick={()=>setPreview(v=>!v)}>{preview?"إخفاء المعاينة":"معاينة التقرير"}</button><button className="easy-btn easy-btn--navy" disabled={busy||!report} onClick={exportPdf}><Download size={16}/> PDF</button>{pdfReady&&<button type="button" className="easy-btn easy-btn--light" disabled={busy} onClick={openPreparedPdf}>فتح نسخة الطباعة</button>}<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={()=>void run(async()=>excel(await freshReport(),lang))}>Excel</button>{!saved&&<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={archiveReport}>حفظ التقرير في الأرشيف</button>}{saved&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(null);setPreview(false);}}>رجوع للتقرير الحالي</button>}</div>
+ {combinedPdf&&<fieldset className="wr-pdf-departments"><legend>الأقسام في ملف PDF</legend><div>{pdfDepartmentKeys.map((key,i)=><label key={key}><input type="checkbox" checked={view.pdfDepartments.includes(key)} disabled={busy} onChange={e=>togglePdfDepartment(key,e.target.checked)}/><span>{["المحتوى والتصميم","SEO والمواقع","الإعلانات"][i]}</span></label>)}</div>{!view.pdfDepartments.length&&<p role="alert" className="wr-error">اختاري قسم واحد على الأقل للـ PDF.</p>}</fieldset>}
+ <div className="stc-report-actions"><button className="easy-btn easy-btn--light" disabled={!report} onClick={()=>setPreview(v=>!v)}>{preview?"إخفاء المعاينة":"معاينة التقرير"}</button><button className="easy-btn easy-btn--navy" disabled={busy||!canExportPdf} onClick={exportPdf}><Download size={16}/> PDF</button>{pdfReady&&<button type="button" className="easy-btn easy-btn--light" disabled={busy} onClick={openPreparedPdf}>فتح نسخة الطباعة</button>}<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={()=>void run(async()=>excel(await freshReport(),lang))}>Excel</button>{!saved&&<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={archiveReport}>حفظ التقرير في الأرشيف</button>}{saved&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(null);setPreview(false);}}>رجوع للتقرير الحالي</button>}</div>
  {!saved&&department!=="all"&&<button className="easy-link-btn" disabled={!combined||busy} onClick={()=>{setDepartment("all");setPreview(true);}}>تجهيز التقرير المجمع لكل الأقسام</button>}
  {busy&&<p className="wr-meta" role="status">جاري تجهيز التقرير…</p>}
  {preview&&report&&<div data-no-translate dir={lang==="ar"?"rtl":"ltr"}><div className="wr-brand"><img src={brandLogo(report.brand)} alt={brandName(report.brand)}/><h3>{report.first} — {report.last}</h3></div>{reportGroups(report,lang).map((g,i)=><div key={g.title}><h3>{g.title}</h3>{g.sections.map((s,k)=>{const sectionKey=(saved?.id||department)+":"+i+":"+k;return <details className="wr-preview-section" key={sectionKey} open={view.previewSections[sectionKey]??!s.title} onToggle={e=>{if(e.target===e.currentTarget&&latest.current.selection.brand+":"+latest.current.selection.first+":"+latest.current.selection.last===cloudScope)setPreviewSection(sectionKey,e.currentTarget.open,!s.title);}}><summary>{s.title||g.title}</summary><div>{s.layout==="member-contributions"?<MemberCards section={s} lang={lang}/>:s.layout==="media-results"?<CampaignResultCards section={s} lang={lang}/>:<div className="wr-table"><table><thead><tr>{s.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{s.rows.map((row,i)=><tr key={i} className={weeklyRowTone(s,row)}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>{!s.rows.length&&<p>{lang==="ar"?"لا توجد بيانات مسجلة":"No recorded data"}</p>}</div>}</div></details>;})}</div>)}{report.notes.trim()&&<section className="wr-notes-box"><h3>{lang==="ar"?"ملاحظات الإدارة":"Management notes"}</h3><p>{report.notes}</p></section>}</div>}</section>
