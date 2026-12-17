@@ -5,7 +5,7 @@ import type {Member} from "@/lib/domain";
 import DepartmentNotices from "./department-notices";
 import {supabase} from "@/lib/supabase";
 import {reportPeriod} from "@/lib/report-period";
-import {browserDraftStore,readSelection,readDraft,saveSelection,saveDraft,type Selection,type Draft} from "@/lib/weekly-report-draft";
+import {browserDraftStore,readSelection,readDraft,readStoredDraft,normalizeDraft,saveSelection,saveDraft,readView,saveView,type ReportView,type Selection,type Draft} from "@/lib/weekly-report-draft";
 import {loadWeeklySource,makeWeeklyReport,brandName,brandLogo,weeklyTotals,weeklySeo,formatSeoDuration,weeklyCampaigns,allocationValues,emptyAllocation,carryoverFromArchives,weeklyUsageRows,weeklyPendingUrgent,weeklyAllocationErrors,type WeeklySection,type WeeklyTaskDetail,type Brand,type WeeklySource,type WeeklyPayload,type WeeklyDepartment} from "@/lib/weekly-report";
 import {buildWeeklyWorkbook} from "@/lib/seo-monthly-export";
 import {buildWeeklyPrintHtml} from "@/lib/weekly-report-print";
@@ -47,7 +47,33 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  const cloudLock=useRef(false),cloudSeq=useRef(0);
  const {brand,first,last,department,lang}=editor.selection;
  const {posts,notes,allocations,selected}=editor.draft;
- const [source,setSource]=useState<WeeklySource|null>(null),[saved,setSaved]=useState<{id:string;payload:WeeklyPayload}|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[archive,setArchive]=useState<{id:string;payload:WeeklyPayload;created_at:string}[]>([]),[preview,setPreview]=useState(false);
+ const [source,setSource]=useState<WeeklySource|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[archive,setArchive]=useState<{id:string;payload:WeeklyPayload;created_at:string}[]>([]);
+ const [view,setView]=useState(()=>readView(browserDraftStore(),member.id,editor.selection)),viewRef=useRef(view);
+ const preview=view.preview,saved=archive.find(a=>a.id===view.archiveId&&a.payload.brand===brand&&a.payload.formatVersion===2)??null;
+ function updateView(patch:Partial<ReportView>){
+  const current=viewRef.current,next={...current,...patch};
+  if(JSON.stringify(current)===JSON.stringify(next))return;
+  viewRef.current=next;setView(next);
+  if(!saveView(browserDraftStore(),member.id,latest.current.selection,next))setStorageError(true);
+ }
+ const setPreview=(value:boolean|((old:boolean)=>boolean))=>updateView({preview:typeof value==="function"?value(viewRef.current.preview):value});
+ const setSaved=(value:{id:string}|null)=>updateView({archiveId:value?.id??null});
+ function setCategoryOpen(key:string,open:boolean){
+  const old=viewRef.current.openCategories;
+  if(old.includes(key)===open)return;
+  updateView({openCategories:open?[...old,key]:old.filter(k=>k!==key)});
+ }
+ function setPreviewSection(key:string,open:boolean,initial:boolean){
+  if((viewRef.current.previewSections[key]??initial)===open)return;
+  updateView({previewSections:{...viewRef.current.previewSections,[key]:open}});
+ }
+ // Do not let a browser refresh silently lose edits if it rejects both storage mechanisms.
+ useEffect(()=>{
+  if(!storageError)return;
+  const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+  window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);
+ },[storageError]);
+
  // Persist synchronously in input handlers, not a delayed effect that can lose the final keystroke on refresh.
  function updateDraft<K extends keyof Draft>(key:K,value:Draft[K]|((old:Draft[K])=>Draft[K])){
   const old=latest.current;
@@ -62,18 +88,33 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
   const changedScope=old.selection.brand!==selection.brand||old.selection.first!==selection.first||old.selection.last!==selection.last;
   const next={selection,draft:changedScope?readDraft(store,member.id,selection):old.draft};
   latest.current=next;setEditor(next);
-  setStorageError(!saveSelection(store,member.id,selection));
-  if(changedScope){setSaved(null);setPreview(false);}
+  if(!saveSelection(store,member.id,selection))setStorageError(true);
+  if(changedScope){const restored=readView(store,member.id,selection);viewRef.current=restored;setView(restored);}
  }
  const setBrand=(brand:Brand)=>updateSelection({brand}),setFirst=(first:string)=>updateSelection({first}),setLast=(last:string)=>updateSelection({last}),setDepartment=(department:WeeklyDepartment)=>updateSelection({department}),setLang=(lang:ReportLanguage)=>updateSelection({lang});
  const setNotes=(v:string)=>updateDraft("notes",v);
  const setAllocations=(v:(old:Draft["allocations"])=>Draft["allocations"])=>updateDraft("allocations",v);
  const setSelected=(v:Draft["selected"]|((old:Draft["selected"])=>Draft["selected"]))=>updateDraft("selected",v);
 
+ // Keep existing v1 drafts intact; pin the selected date range even before the first edit.
+ useEffect(()=>{const current=latest.current;if(!saveSelection(browserDraftStore(),member.id,current.selection))setStorageError(true);},[member.id]);
  const cloudScope=brand+":"+first+":"+last;
- useEffect(()=>{setCloudVersion(null);setCloudMessage("");const seq=++cloudSeq.current;
+ useEffect(()=>{setCloudVersion(null);setCloudMessage("");const seq=++cloudSeq.current,requested=latest.current;
   if(!first||!last||first>last)return;
-  void supabase.from("stc_weekly_drafts").select("version").eq("owner_id",member.id).eq("brand",brand).eq("period_start",first).eq("period_end",last).maybeSingle().then(r=>{if(seq!==cloudSeq.current)return;if(r.error)setCloudMessage(r.error.message);else{setCloudVersion(r.data?.version??0);if(r.data)setCloudMessage("في مسودة محفوظة على السيرفر. تقدري تسترجعيها.");}});
+  const store=browserDraftStore(),hadLocal=readStoredDraft(store,member.id,requested.selection)!==null;
+  void supabase.from("stc_weekly_drafts").select("version,payload").eq("owner_id",member.id).eq("brand",brand).eq("period_start",first).eq("period_end",last).maybeSingle().then(r=>{
+   if(seq!==cloudSeq.current)return;
+   if(r.error){setCloudMessage(r.error.message);return;}
+   setCloudVersion(r.data?.version??0);
+   if(!r.data)return;
+   // Restore a server backup automatically ONLY when there is no local draft and no edit
+   // happened while loading. An explicitly emptied or newer local draft always wins.
+   if(!hadLocal&&latest.current===requested&&readStoredDraft(store,member.id,requested.selection)===null){
+    const draft=normalizeDraft(r.data.payload),next={...requested,draft};
+    const ok=saveDraft(store,member.id,next.selection,draft);
+    latest.current=next;setEditor(next);setStorageError(!ok);setCloudMessage("تم استرجاع المسودة.");
+   }else setCloudMessage("في مسودة محفوظة على السيرفر. تقدري تسترجعيها.");
+  });
   return()=>{cloudSeq.current++;};
  },[member.id,cloudScope,brand,first,last]);
  async function cloudDraft(action:"save"|"load"){
@@ -86,8 +127,8 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
     if(seq!==cloudSeq.current||editor!==latest.current)return;
     if(!await confirmInCurrentLanguage("استرجاع مسودة السيرفر بدل المسودة الحالية؟",{title:"استرجاع المسودة",confirmText:"استرجاع",tone:"normal"}))return;
     if(seq!==cloudSeq.current||editor!==latest.current)return;
-    const store=browserDraftStore();saveDraft(store,member.id,editor.selection,r.data.payload as Draft);
-    const next={...editor,draft:readDraft(store,member.id,editor.selection)};latest.current=next;setEditor(next);setCloudVersion(r.data.version);setCloudMessage("تم استرجاع المسودة.");
+    const store=browserDraftStore(),draft=normalizeDraft(r.data.payload),ok=saveDraft(store,member.id,editor.selection,draft);
+    const next={...editor,draft};latest.current=next;setEditor(next);setStorageError(!ok);setCloudVersion(r.data.version);setCloudMessage("تم استرجاع المسودة.");
    }else{
     // Never overwrite a server draft without first explicitly loading its version.
     if(cloudVersion>0&&!await confirmInCurrentLanguage("حفظ المسودة الحالية بدل النسخة المحفوظة على السيرفر؟",{title:"حفظ المسودة",confirmText:"حفظ",tone:"normal"}))return;
@@ -173,7 +214,7 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  {!saved&&source&&period&&<>
  {showContent&&<section className="wr-panel"><h2>إنجازات المحتوى والتصميم</h2><p>المنفذ بيتحسب تلقائيًا. افتحي النوع لتوزيع الأعداد وإضافة ملاحظة لو محتاجة.</p>
  {!!data?.missing&&<p className="wr-warning">اعتمادات بدون شركة محددة (كل الشركات): <b>{data.missing}</b> — لم تدخل في الإجماليات.</p>}{!!data?.unknown&&<p className="wr-warning">اعتمادات بدون نوع أو كمية صحيحة (الشركة المختارة): <b>{data.unknown}</b> — لم تدخل في الإجماليات.</p>}
- <div className="wr-category-list wr-simple-list">{usageRows.map(r=>{const entry=allocations[r.key]||emptyAllocation,v=entry,a=allocationValues(r.total,v);return <details key={r.key} className={"wr-category "+(r.newTotal>0?"wr-done":"wr-none")}><summary><ChevronDown size={17} className="wr-chevron"/><span className="wr-category-name">{r.newTotal>0?<CheckCircle2 size={18}/>:<XCircle size={18}/>}<b>{reportWord(r.label,"ar")}</b></span><span className="wr-category-count">{r.newTotal} منفذ</span>{r.key==="urgent"&&pendingUrgent.length>0&&<span className="wr-pending-count">{pendingUrgent.length} للمراجعة</span>}{!a.valid&&<span className="wr-error">راجع التوزيع</span>}</summary><div className="wr-category-body">{r.carried>0&&<p className="wr-meta">مرحّل: {r.carried} · المتاح: {r.total}</p>}<div className="wr-allocation-fields">{(["published","next","unused"] as const).map((key,i)=><label key={key}>{["تم النشر أو الاستخدام","الأسبوع القادم","غير مستخدم"][i]}<input type="number" min={0} max={r.total} step={1} inputMode="numeric" placeholder="0" value={v[key]} onChange={e=>changeAllocation(r.key,key,e.target.value)}/></label>)}</div><label className="wr-category-note">ملاحظة (اختياري)<input type="text" value={entry.note||""} placeholder="اكتبي ملاحظة لو محتاجة" onChange={e=>changeAllocation(r.key,"note",e.target.value)}/></label>{r.key==="software_development"&&softwareTimingNote(data?.softwareTiming,"ar")&&<p className="wr-meta" style={{whiteSpace:"pre-line"}}>{softwareTimingNote(data?.softwareTiming,"ar")}</p>}<p className="wr-meta">المتاح للتوزيع: <b>{r.total}</b> · لم يحدد بعد: <b>{a.valid?a.remaining:"—"}</b></p>{!a.valid&&<p className="wr-error">مجموع النشر والأسبوع القادم وغير المستخدم لازم يكون {r.total} أو أقل.</p>}{r.key==="urgent"&&(urgent.length>0||pendingUrgent.length>0)&&<details className="wr-urgent-details"><summary>تفاصيل التاسكات العاجلة ({urgent.length+pendingUrgent.length})</summary>{urgent.length>0&&<WorkDetails rows={urgent}/>}{pendingUrgent.length>0&&<div className="wr-pending-urgent"><h3>عاجل بانتظار المراجعة ({pendingUrgent.length})</h3><WorkDetails rows={pendingUrgent}/></div>}</details>}</div></details>;})}</div></section>}
+ <div className="wr-category-list wr-simple-list">{usageRows.map(r=>{const entry=allocations[r.key]||emptyAllocation,v=entry,a=allocationValues(r.total,v);return <details key={cloudScope+":"+r.key} open={view.openCategories.includes(r.key)} onToggle={e=>{if(e.target===e.currentTarget&&latest.current.selection.brand+":"+latest.current.selection.first+":"+latest.current.selection.last===cloudScope)setCategoryOpen(r.key,e.currentTarget.open);}} className={"wr-category "+(r.newTotal>0?"wr-done":"wr-none")}><summary><ChevronDown size={17} className="wr-chevron"/><span className="wr-category-name">{r.newTotal>0?<CheckCircle2 size={18}/>:<XCircle size={18}/>}<b>{reportWord(r.label,"ar")}</b></span><span className="wr-category-count">{r.newTotal} منفذ</span>{r.key==="urgent"&&pendingUrgent.length>0&&<span className="wr-pending-count">{pendingUrgent.length} للمراجعة</span>}{!a.valid&&<span className="wr-error">راجع التوزيع</span>}</summary><div className="wr-category-body">{r.carried>0&&<p className="wr-meta">مرحّل: {r.carried} · المتاح: {r.total}</p>}<div className="wr-allocation-fields">{(["published","next","unused"] as const).map((key,i)=><label key={key}>{["تم النشر أو الاستخدام","الأسبوع القادم","غير مستخدم"][i]}<input type="number" min={0} max={r.total} step={1} inputMode="numeric" placeholder="0" value={v[key]} onChange={e=>changeAllocation(r.key,key,e.target.value)}/></label>)}</div><label className="wr-category-note">ملاحظة (اختياري)<input type="text" value={entry.note||""} placeholder="اكتبي ملاحظة لو محتاجة" onChange={e=>changeAllocation(r.key,"note",e.target.value)}/></label>{r.key==="software_development"&&softwareTimingNote(data?.softwareTiming,"ar")&&<p className="wr-meta" style={{whiteSpace:"pre-line"}}>{softwareTimingNote(data?.softwareTiming,"ar")}</p>}<p className="wr-meta">المتاح للتوزيع: <b>{r.total}</b> · لم يحدد بعد: <b>{a.valid?a.remaining:"—"}</b></p>{!a.valid&&<p className="wr-error">مجموع النشر والأسبوع القادم وغير المستخدم لازم يكون {r.total} أو أقل.</p>}{r.key==="urgent"&&(urgent.length>0||pendingUrgent.length>0)&&<details className="wr-urgent-details" open={view.urgentOpen} onToggle={e=>{if(e.target===e.currentTarget&&latest.current.selection.brand+":"+latest.current.selection.first+":"+latest.current.selection.last===cloudScope)updateView({urgentOpen:e.currentTarget.open});}}><summary>تفاصيل التاسكات العاجلة ({urgent.length+pendingUrgent.length})</summary>{urgent.length>0&&<WorkDetails rows={urgent}/>}{pendingUrgent.length>0&&<div className="wr-pending-urgent"><h3>عاجل بانتظار المراجعة ({pendingUrgent.length})</h3><WorkDetails rows={pendingUrgent}/></div>}</details>}</div></details>;})}</div></section>}
  {showContent&&memberSection&&<section className="wr-panel"><h2>إنجازات كل فرد من فريق التصميم والمحتوى</h2><p>الشغل المعتمد في الفترة المختارة، حسب المسؤول المسجل وقت الاعتماد. نسبة الإنجاز من تكليفات الفترة فقط، حسب آخر إسناد حتى نهاية الفترة. التاسكات السابقة المعتمدة تظهر ضمن الأعمال المنفذة ولا تدخل في النسبة.</p><MemberCards section={memberSection} lang="ar"/></section>}
  {showSeo&&<section className="wr-panel"><h2>إنجازات SEO خلال الأسبوع</h2><p>الأعمال المسجلة في التقرير اليومي خلال الفترة المختارة.</p>{seo.length?<><div className="wr-table"><table><thead><tr><th>التاريخ</th><th>الأعمال المنفذة</th><th>ساعات العمل (ساعة:دقيقة)</th></tr></thead><tbody>{seo.map(r=><tr key={r.date}><td>{r.date}</td><td data-no-translate style={{whiteSpace:"pre-wrap"}}>{r.activities.join("\n")}</td><td><b>{formatSeoDuration(r.minutes)}</b></td></tr>)}</tbody></table></div><p><strong>إجمالي ساعات الفترة: </strong><b>{formatSeoDuration(seo.reduce((sum,r)=>sum+r.minutes,0))}</b></p></>:<p>لا توجد أعمال مسجلة في التقرير اليومي خلال الفترة.</p>}</section>}
  {showMedia&&<section className="wr-panel"><h2>الحملات الإعلانية</h2><p>اختاري الحملات المطلوب إضافتها للتقرير.</p>{campaigns.some(c=>!selected.includes(c.brief.id))&&<p className="wr-warning">في حملات متاحة مش مختارة للتقرير.</p>}{campaigns.length?<><div className="stc-report-actions"><button className="easy-link-btn" onClick={()=>setSelected(campaigns.map(c=>c.brief.id))}>اختيار الكل</button><button className="easy-link-btn" onClick={()=>setSelected([])}>إلغاء الاختيار</button><span>{selected.filter(id=>campaigns.some(c=>c.brief.id===id)).length} / {campaigns.length}</span></div>{campaigns.map(({brief:b,result:r})=><label className="wr-campaign" key={b.id}><input type="checkbox" checked={selected.includes(b.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,b.id]:old.filter(id=>id!==b.id))}/><span><strong data-no-translate>{r?.campaign_goal||b.post_url}</strong><small data-no-translate>{stageCopy[mediaStage(r)].ar}{r?.daily_budget!=null?" · "+r.daily_budget+" "+(r.currency||""):""}{r?.final_status&&r.final_status!=="not_submitted"&&<><br/>{finalMetricLines(r).join(" | ")}</>}</small></span></label>)}</>:<p>لا توجد حملات مسجلة في الفترة.</p>}</section>}
@@ -184,7 +225,7 @@ export default function WeeklyReports({member,onBack}:{member:Member;onBack:()=>
  <div className="stc-report-actions"><button className="easy-btn easy-btn--light" disabled={!report} onClick={()=>setPreview(v=>!v)}>{preview?"إخفاء المعاينة":"معاينة التقرير"}</button><button className="easy-btn easy-btn--navy" disabled={busy||!report} onClick={exportPdf}><Download size={16}/> PDF</button>{pdfReady&&<button type="button" className="easy-btn easy-btn--light" disabled={busy} onClick={openPreparedPdf}>فتح نسخة الطباعة</button>}<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={()=>void run(async()=>excel(await freshReport(),lang))}>Excel</button>{!saved&&<button className="easy-btn easy-btn--light" disabled={busy||!report} onClick={archiveReport}>حفظ التقرير في الأرشيف</button>}{saved&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(null);setPreview(false);}}>رجوع للتقرير الحالي</button>}</div>
  {!saved&&department!=="all"&&<button className="easy-link-btn" disabled={!combined||busy} onClick={()=>{setDepartment("all");setPreview(true);}}>تجهيز التقرير المجمع لكل الأقسام</button>}
  {busy&&<p className="wr-meta" role="status">جاري تجهيز التقرير…</p>}
- {preview&&report&&<div data-no-translate dir={lang==="ar"?"rtl":"ltr"}><div className="wr-brand"><img src={brandLogo(report.brand)} alt={brandName(report.brand)}/><h3>{report.first} — {report.last}</h3></div>{reportGroups(report,lang).map(g=><div key={g.title}><h3>{g.title}</h3>{g.sections.map((s,k)=><details className="wr-preview-section" key={k} open={!s.title}><summary>{s.title||g.title}</summary><div>{s.layout==="member-contributions"?<MemberCards section={s} lang={lang}/>:s.layout==="media-results"?<CampaignResultCards section={s} lang={lang}/>:<div className="wr-table"><table><thead><tr>{s.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{s.rows.map((row,i)=><tr key={i} className={weeklyRowTone(s,row)}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>{!s.rows.length&&<p>{lang==="ar"?"لا توجد بيانات مسجلة":"No recorded data"}</p>}</div>}</div></details>)}</div>)}{report.notes.trim()&&<section className="wr-notes-box"><h3>{lang==="ar"?"ملاحظات الإدارة":"Management notes"}</h3><p>{report.notes}</p></section>}</div>}</section>
- <details className="wr-panel wr-compact"><summary>أرشيف التقارير الرسمية</summary>{archive.filter(a=>a.payload.brand===brand).map(a=><div className="wr-archive" key={a.id}><span>{a.payload.first} — {a.payload.last}</span><div className="stc-report-actions">{a.payload.formatVersion===2&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(a);setPreview(true);}}>عرض التقرير</button>}{a.payload.formatVersion!==2&&<small>نسخة قديمة</small>}<button className="easy-link-btn easy-danger" disabled={busy} onClick={()=>void removeArchive(a.id)}>حذف التقرير</button></div></div>)}</details>
+ {preview&&report&&<div data-no-translate dir={lang==="ar"?"rtl":"ltr"}><div className="wr-brand"><img src={brandLogo(report.brand)} alt={brandName(report.brand)}/><h3>{report.first} — {report.last}</h3></div>{reportGroups(report,lang).map((g,i)=><div key={g.title}><h3>{g.title}</h3>{g.sections.map((s,k)=>{const sectionKey=(saved?.id||department)+":"+i+":"+k;return <details className="wr-preview-section" key={sectionKey} open={view.previewSections[sectionKey]??!s.title} onToggle={e=>{if(e.target===e.currentTarget&&latest.current.selection.brand+":"+latest.current.selection.first+":"+latest.current.selection.last===cloudScope)setPreviewSection(sectionKey,e.currentTarget.open,!s.title);}}><summary>{s.title||g.title}</summary><div>{s.layout==="member-contributions"?<MemberCards section={s} lang={lang}/>:s.layout==="media-results"?<CampaignResultCards section={s} lang={lang}/>:<div className="wr-table"><table><thead><tr>{s.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{s.rows.map((row,i)=><tr key={i} className={weeklyRowTone(s,row)}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>{!s.rows.length&&<p>{lang==="ar"?"لا توجد بيانات مسجلة":"No recorded data"}</p>}</div>}</div></details>;})}</div>)}{report.notes.trim()&&<section className="wr-notes-box"><h3>{lang==="ar"?"ملاحظات الإدارة":"Management notes"}</h3><p>{report.notes}</p></section>}</div>}</section>
+ <details key={cloudScope+":archive"} className="wr-panel wr-compact" open={view.archiveOpen} onToggle={e=>{if(e.target===e.currentTarget&&latest.current.selection.brand+":"+latest.current.selection.first+":"+latest.current.selection.last===cloudScope)updateView({archiveOpen:e.currentTarget.open});}}><summary>أرشيف التقارير الرسمية</summary>{archive.filter(a=>a.payload.brand===brand).map(a=><div className="wr-archive" key={a.id}><span>{a.payload.first} — {a.payload.last}</span><div className="stc-report-actions">{a.payload.formatVersion===2&&<button className="easy-btn easy-btn--light" onClick={()=>{setSaved(a);setPreview(true);}}>عرض التقرير</button>}{a.payload.formatVersion!==2&&<small>نسخة قديمة</small>}<button className="easy-link-btn easy-danger" disabled={busy} onClick={()=>void removeArchive(a.id)}>حذف التقرير</button></div></div>)}</details>
  </main></div>;
 }
