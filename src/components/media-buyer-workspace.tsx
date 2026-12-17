@@ -16,6 +16,7 @@ import {confirmInCurrentLanguage} from "./app-language-provider";
 import BrandLockup from "./brand-lockup";
 import MonthlyReports from "./monthly-reports";
 import {SmartAlertList} from "./smart-alerts";
+import {canEnterFinal,finalMetrics,mediaStage,metricValue,optionalMetric,stageCopy,stageNeedsReview,stageNeedsWork,type FinalMetricKey,type FinalResultFields} from "@/lib/media-final-results";
 import "./media-buyer-workspace.css";
 
 type Profile={id:string;slug:string;display_name:string;member_id:string|null};
@@ -24,7 +25,7 @@ type Brief={
  version:number;created_at:string;updated_at:string;deleted_at:string|null;report_brand?:"stc"|"ichem"|null;
 };
 type ReviewStatus="pending_review"|"approved"|"changes_requested";
-type Submission={
+type Submission=FinalResultFields&{
  id:string;brief_id:string;campaign_post:string;campaign_goal:string;
  daily_budget:number|null;currency:string;start_date:string|null;end_date:string|null;
  results:string;note:string;status:ReviewStatus;review_note:string;
@@ -32,17 +33,17 @@ type Submission={
 };
 type AnswerForm={
  campaign_post:string;campaign_goal:string;daily_budget:string;currency:string;
- start_date:string;end_date:string;results:string;note:string;actual_spend:string;results_count:string;result_label:string;
+ start_date:string;end_date:string;note:string;
 };
 const initialAnswers:AnswerForm={
  campaign_post:"",campaign_goal:"",daily_budget:"",currency:"EGP",
- start_date:"",end_date:"",results:"",note:"",actual_spend:"",results_count:"",result_label:"",
+ start_date:"",end_date:"",note:"",
 };
 const allowedCurrencies=["EGP","USD","EUR","SAR","AED","OTHER"];
 const statusCopy:Record<ReviewStatus,string>={
- pending_review:"مستني مراجعة ناردين",
- approved:"تم الاعتماد",
- changes_requested:"مطلوب تعديل",
+ pending_review:"تفاصيل الحملة بانتظار الاعتماد",
+ approved:"تم اعتماد تفاصيل الحملة",
+ changes_requested:"مطلوب تعديل تفاصيل الحملة",
 };
 const formatNumber=(n:number)=>new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(n);
 const shortLink=(url:string)=>{
@@ -159,7 +160,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
    campaign_post:existing.campaign_post,campaign_goal:existing.campaign_goal,
    daily_budget:existing.daily_budget===null?"":String(existing.daily_budget),
    currency:existing.currency,start_date:existing.start_date||"",end_date:existing.end_date||"",
-   results:existing.results,note:existing.note,actual_spend:existing.actual_spend==null?"":String(existing.actual_spend),results_count:existing.results_count==null?"":String(existing.results_count),result_label:existing.result_label||"",
+   note:existing.note,
   }:initialAnswers;
   try{
    const raw=sessionStorage.getItem(draftKey);
@@ -186,9 +187,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
   if(fields.start_date&&fields.end_date&&fields.end_date<fields.start_date){
    setError("تاريخ النهاية مينفعش يكون قبل البداية.");return;
   }
-  const spend=fields.actual_spend.trim()===""?null:Number(fields.actual_spend),count=fields.results_count.trim()===""?null:Number(fields.results_count);
-  if((spend!==null&&(!Number.isFinite(spend)||spend<0||spend>100000000))||(count!==null&&(!Number.isInteger(count)||count<0||count>1000000000))){setError("راجعي المصروف الفعلي وعدد النتائج.");return;}
-  if(![fields.campaign_post,fields.campaign_goal,fields.results,fields.note,fields.start_date,fields.end_date].some(v=>v.trim())&&amount===null&&spend===null&&count===null){setError("اكتب بيانات الحملة قبل الإرسال، أو وضح إن النتائج لسه غير متاحة.");return;}
+  if(![fields.campaign_post,fields.campaign_goal,fields.note,fields.start_date,fields.end_date].some(v=>v.trim())&&amount===null){setError("اكتب تفاصيل الحملة قبل الإرسال.");return;}
   setBusy(true);setError("");
   try{
    if(!navigator.onLine)throw new Error("الإنترنت مش متصل. المسودة محفوظة.");
@@ -196,7 +195,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
     campaign_post:fields.campaign_post.trim(),campaign_goal:fields.campaign_goal.trim(),
     daily_budget:amount,currency:fields.currency,
     start_date:fields.start_date||null,end_date:fields.end_date||null,
-    results:fields.results.trim(),note:fields.note.trim(),actual_spend:spend,results_count:count,result_label:fields.result_label.trim(),status:"pending_review",
+    note:fields.note.trim(),status:"pending_review",
    };
    const response=existing?
     await supabase.from("stc_media_submissions")
@@ -207,14 +206,14 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
    if(response.error)throw response.error;
    if(!response.data?.length)throw new Error("التقرير اتغير من مكان تاني. حدّث الصفحة.");
    try{sessionStorage.removeItem(draftKey);}catch{}
-   await onSaved();showToast("التقرير اتبعت لناردين بنجاح، ومستني مراجعتها.");
+   await onSaved();showToast("تفاصيل الحملة اتبعتت للاعتماد الأول.");
    onClose();
   }catch(e){const message=readableError(e);
    setError(message);showToast(message,"error");
   }finally{setBusy(false);}
  }
- return <Modal title={existing?"عدّل إجاباتك وابعتهـا تاني":"تقرير الكامبين — 5 أسئلة"}
-  description="جاوب عن البيانات المتاحة. لازم تسجل معلومة واحدة على الأقل قبل الإرسال." onClose={onClose}>
+ return <Modal title={existing?"تعديل تفاصيل الحملة":"تفاصيل الحملة — قبل الاعتماد"}
+  description="سجّل خطة الإعلان والميزانية والمدة للاعتماد الأول، والنتائج هتتسجل بعد انتهاء الإعلان." onClose={onClose}>
   <form className="mb2-form mb2-answer-form" onSubmit={event=>void submit(event)}>
    <div className="mb2-brief-reminder"><span>التكليف الأصلي من ناردين</span>
     <a dir="ltr" href={brief.post_url} target="_blank" rel="noopener noreferrer">
@@ -259,12 +258,6 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
       {estimate!==null&&<> · إجمالي الميزانية المتوقعة: {formatNumber(estimate)} {fields.currency}</>}
     </small>}
    </div>
-   <label className="mb2-field"><span className="mb2-question-index">05</span> إيه النتائج؟
-    <textarea rows={3} maxLength={4000} value={fields.results}
-     onChange={e=>set("results",e.target.value)}
-     placeholder="اكتب النتايج: رسائل / Leads / Clicks / مبيعات أو أي أرقام متاحة"/>
-   </label>
-   <details className="mb2-field"><summary>المصروف الفعلي والنتائج بالأرقام (اختياري)</summary><label>المصروف الفعلي حتى الآن ({fields.currency})<input type="number" min={0} max={100000000} step=".01" value={fields.actual_spend} onChange={e=>set("actual_spend",e.target.value)}/></label><label>عدد النتائج<input type="number" min={0} max={1000000000} step={1} value={fields.results_count} onChange={e=>set("results_count",e.target.value)}/></label><label>نوع النتيجة<input maxLength={100} value={fields.result_label} onChange={e=>set("result_label",e.target.value)} placeholder="Messages / Leads / Clicks"/></label></details>
    <label className="mb2-field">ملاحظة إضافية <span className="mb2-optional">اختياري</span>
     <textarea rows={2} maxLength={4000} value={fields.note}
      onChange={e=>set("note",e.target.value)} placeholder="أي تفاصيل أو ملاحظات لأستاذة ناردين"/>
@@ -273,7 +266,7 @@ function AnswerEditor({brief,member,existing,onClose,onSaved}:{
    {error&&<p className="mb2-error" role="alert">{error}</p>}
    <div className="mb2-form-actions"><button type="button" className="mb2-secondary" onClick={onClose}>إلغاء</button>
     <button type="submit" className="mb2-primary" disabled={busy}><Send size={17}/>
-     {busy?"بنبعت…":"ابعت التقرير لناردين"}</button>
+     {busy?"بنبعت…":"إرسال تفاصيل الحملة للاعتماد"}</button>
    </div>
   </form>
  </Modal>;
@@ -298,7 +291,55 @@ function MediaHistory({briefId}:{briefId:string}){
  const [rows,setRows]=useState<{id:string;snapshot:Submission;archived_at:string}[]>([]),[err,setErr]=useState("");
  async function load(){const r=await supabase.from("stc_media_submission_history").select("id,snapshot,archived_at").eq("brief_id",briefId).order("archived_at",{ascending:false});if(r.error)setErr(r.error.message);else setRows(r.data||[]);}
  useEffect(()=>{void load();},[briefId]);
- return <details className="mb2-field" onToggle={e=>{if(e.currentTarget.open)void load();}}><summary>سجل تقارير الحملة السابقة ({rows.length})</summary>{err&&<p>{err}</p>}{!rows.length&&<p>مفيش تقارير سابقة.</p>}{rows.map(r=><article key={r.id} className="mb2-qa-card"><b>{dateTime(r.snapshot.updated_at)} · {statusCopy[r.snapshot.status]}</b><p data-no-translate>{r.snapshot.results||"—"}</p><small>المصروف الفعلي: {r.snapshot.actual_spend??"—"} {r.snapshot.currency} · عدد النتائج: {r.snapshot.results_count??"—"} {r.snapshot.result_label||""}</small>{r.snapshot.review_note&&<p data-no-translate>{r.snapshot.review_note}</p>}</article>)}</details>;
+ return <details className="mb2-field" onToggle={e=>{if(e.currentTarget.open)void load();}}><summary>سجل تقارير الحملة السابقة ({rows.length})</summary>{err&&<p>{err}</p>}{!rows.length&&<p>مفيش تقارير سابقة.</p>}{rows.map(r=><article key={r.id} className="mb2-qa-card"><b>{dateTime(r.snapshot.updated_at)} · {stageCopy[mediaStage(r.snapshot)].ar}</b>{r.snapshot.final_status&&r.snapshot.final_status!=="not_submitted"&&<div className="mb2-final-metrics">{finalMetrics.map(([key,label])=><span key={key}>{label}: <b dir="ltr">{metricValue(r.snapshot[key],key==="final_engagement_rate")}</b></span>)}</div>}<p data-no-translate>{r.snapshot.results||"—"}</p><small>المصروف الفعلي: {r.snapshot.final_actual_spend??r.snapshot.actual_spend??"—"} {r.snapshot.currency} · عدد النتائج: {r.snapshot.results_count??"—"} {r.snapshot.result_label||""}</small>{r.snapshot.final_notes&&<p data-no-translate>{r.snapshot.final_notes}</p>}{(r.snapshot.final_review_note||r.snapshot.review_note)&&<p data-no-translate>{r.snapshot.final_review_note||r.snapshot.review_note}</p>}</article>)}</details>;
+}
+type FinalDraft=Record<FinalMetricKey,string>&{final_actual_spend:string;final_notes:string};
+function FinalResultsPanel({submission,member,manager,onSaved}:{submission:Submission;member:Member;manager:boolean;onSaved:()=>Promise<void>}){
+ const stage=mediaStage(submission),editable=!manager&&canEnterFinal(stage);
+ const draftKey="stc:media:final-draft:"+member.id+":"+submission.id;
+ const [fields,setFields]=useState<FinalDraft>(()=>{
+  const saved=Object.fromEntries(finalMetrics.map(([key])=>[key,submission[key]==null?"":String(submission[key])])) as Record<FinalMetricKey,string>;
+  const base={...saved,final_actual_spend:submission.final_actual_spend==null?"":String(submission.final_actual_spend),final_notes:submission.final_notes||""};
+  try{const raw=sessionStorage.getItem(draftKey);if(raw)return {...base,...JSON.parse(raw)};}catch{}
+  return base;
+ });
+ const [busy,setBusy]=useState(false),[error,setError]=useState(""),[feedback,setFeedback]=useState("");
+ useEffect(()=>{if(editable)try{sessionStorage.setItem(draftKey,JSON.stringify(fields));}catch{}},[draftKey,editable,fields]);
+ const set=(key:keyof FinalDraft,value:string)=>setFields(old=>({...old,[key]:value}));
+ async function save(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();if(!editable||busy)return;
+  setError("");setBusy(true);
+  try{
+   const values=Object.fromEntries(finalMetrics.map(([key,,,max,step])=>[key,optionalMetric(fields[key],max,step)]));
+   const spend=optionalMetric(fields.final_actual_spend,100000000,.01);
+   if(!navigator.onLine)throw Error("الإنترنت مش متصل. المسودة محفوظة.");
+   const confirm=await confirmInCurrentLanguage("هل انتهى الإعلان وعايز ترسل النتائج للاعتماد النهائي؟",{title:"إرسال النتائج النهائية",confirmText:"إرسال النتائج",tone:"normal"});if(!confirm)return;
+   const response=await supabase.from("stc_media_submissions").update({...values,final_actual_spend:spend,final_notes:fields.final_notes.trim(),final_status:"pending_review",final_review_note:"",final_reviewed_at:null,final_reviewed_by:null}).eq("id",submission.id).eq("status","approved").eq("final_status",submission.final_status||"not_submitted").eq("updated_at",submission.updated_at).select("id");
+   if(response.error)throw response.error;if(!response.data?.length)throw Error("التقرير اتغير من مكان تاني. حدّث الصفحة.");
+   try{sessionStorage.removeItem(draftKey);}catch{}await onSaved();showToast("النتائج النهائية اتبعتت للاعتماد.");
+  }catch(e){const message=readableError(e);setError(message);showToast(message,"error");}finally{setBusy(false);}
+ }
+ async function review(status:"approved"|"changes_requested"){
+  if(!manager||stage!=="results_review"||busy)return;
+  if(status==="changes_requested"&&!feedback.trim()){setError("اكتب سبب التعديل قبل إرجاع النتائج.");return;}
+  setError("");setBusy(true);
+  try{const r=await supabase.from("stc_media_submissions").update({final_status:status,final_review_note:feedback.trim()}).eq("id",submission.id).eq("status","approved").eq("final_status","pending_review").eq("updated_at",submission.updated_at).select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("التقرير اتغير من مكان تاني. حدّث الصفحة.");await onSaved();showToast(status==="approved"?"تم الاعتماد النهائي للحملة.":"تم إرجاع النتائج النهائية للتعديل.");}catch(e){const message=readableError(e);setError(message);showToast(message,"error");}finally{setBusy(false);}
+ }
+ return <section className="mb2-final-panel" aria-label="النتائج النهائية للحملة">
+  <div className="mb2-final-head"><h4><CheckCircle2 size={17}/> النتائج النهائية للحملة</h4><span className={"mb2-status mb2-status--"+stageCopy[stage].tone}>{stageCopy[stage].ar}</span></div>
+  {submission.final_review_note&&<p className="mb2-feedback"><b>ملاحظة المدير:</b> {submission.final_review_note}</p>}
+  {editable?<form className="mb2-final-form" onSubmit={e=>void save(e)}>
+   <p className="mb2-final-help">بعد انتهاء الإعلان، سجّل الأرقام المتاحة. جميع الخانات اختيارية.</p>
+   <div className="mb2-final-grid">{finalMetrics.map(([key,label,,max,step])=><label className="mb2-field" key={key}>{label}<input dir="ltr" type="number" inputMode={step===1?"numeric":"decimal"} min={0} max={max} step={step} value={fields[key]} onChange={e=>set(key,e.target.value)} placeholder="—"/></label>)}
+    <label className="mb2-field">المصروف الفعلي ({submission.currency})<input dir="ltr" type="number" inputMode="decimal" min={0} max={100000000} step=".01" value={fields.final_actual_spend} onChange={e=>set("final_actual_spend",e.target.value)} placeholder="—"/></label></div>
+   <label className="mb2-field">ملاحظات النتائج (اختياري)<textarea rows={2} value={fields.final_notes} onChange={e=>set("final_notes",e.target.value)}/></label>
+   {error&&<p className="mb2-error" role="alert">{error}</p>}
+   <button type="submit" className="mb2-primary" disabled={busy}><Send size={16}/>{busy?"بنبعت…":"إرسال النتائج للاعتماد النهائي"}</button>
+  </form>:<>
+   {stage==="awaiting_results"?<p className="mb2-final-help">تم اعتماد خطة الإعلان. بانتظار أحمد بعد انتهاء الحملة لتسجيل النتائج.</p>:<><div className="mb2-final-grid mb2-final-values">{finalMetrics.map(([key,label])=><div key={key}><span>{label}</span><strong dir="ltr">{metricValue(submission[key],key==="final_engagement_rate")}</strong></div>)}{submission.final_actual_spend!=null&&<div><span>المصروف الفعلي</span><strong dir="ltr">{formatNumber(submission.final_actual_spend)} {submission.currency}</strong></div>}</div>{submission.final_notes&&<p className="mb2-final-notes" dir="auto" data-no-translate>{submission.final_notes}</p>}</>}
+   {manager&&stage==="results_review"&&<div className="mb2-review-panel"><label>ملاحظات الاعتماد النهائي<textarea rows={2} maxLength={3000} value={feedback} onChange={e=>setFeedback(e.target.value)}/></label>{error&&<p className="mb2-error" role="alert">{error}</p>}<div className="mb2-form-actions"><button type="button" className="mb2-secondary" disabled={busy} onClick={()=>void review("changes_requested")}>ارجّعي النتائج للتعديل</button><button type="button" className="mb2-primary" disabled={busy} onClick={()=>void review("approved")}><CheckCircle2 size={16}/> اعتماد النتائج النهائي</button></div></div>}
+  </>}
+ </section>;
 }
 function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy}:{
  brief:Brief;submission:Submission;manager:boolean;busy:boolean;
@@ -313,8 +354,8 @@ function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy
  return <section className="mb2-report" aria-label="تقرير إجابات أحمد">
   <div className="mb2-report-head">
    <div><span className="mb2-eyebrow">CAMPAIGN PERFORMANCE REPORT</span>
-    <h3>تقرير أحمد الخولي</h3>
-    <p>الأسئلة الخمسة وإجابات أحمد عن الكامبين</p>
+    <h3>تفاصيل الحملة</h3>
+    <p>الخطة والميزانية والمدة المعتمدة</p>
    </div>
    <span className={"mb2-status mb2-status--"+submission.status}>{statusCopy[submission.status]}</span>
   </div>
@@ -334,7 +375,7 @@ function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy
     {duration!==null&&<p>{duration} يوم{total!==null&&<> · <b>ميزانية تقديرية: {formatNumber(total)} {submission.currency}</b></>}</p>}
     {!submission.start_date&&!submission.end_date&&<small>{emptyValue}</small>}
    </article>
-   <AnswerCard index={5} question="إيه النتائج؟" answer={submission.results} emphasis/>
+   {submission.results&&<AnswerCard index={5} question="نتائج مسجلة سابقًا" answer={submission.results} emphasis/>}
   </div>
   {(submission.actual_spend!=null||submission.results_count!=null)&&<div className="mb2-report-meta"><span>المصروف الفعلي: {submission.actual_spend==null?"—":formatNumber(Number(submission.actual_spend))+" "+submission.currency}</span><span>عدد النتائج: {submission.results_count??"—"} {submission.result_label||""}</span>{submission.actual_spend!=null&&Number(submission.results_count)>0&&<span>تكلفة النتيجة: {formatNumber(Number(submission.actual_spend)/Number(submission.results_count))} {submission.currency}</span>}</div>}
   <MediaHistory briefId={brief.id}/>
@@ -342,7 +383,7 @@ function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy
    <div><strong>ملاحظة أحمد</strong><p dir="auto">{submission.note}</p></div></div>}
   {submission.review_note&&<div className="mb2-feedback"><strong>ملاحظة ناردين:</strong> {submission.review_note}</div>}
   {manager&&submission.status==="pending_review"&&<div className="mb2-review-panel">
-   <h4><ClipboardCheck size={18}/> مراجعة التقرير</h4>
+   <h4><ClipboardCheck size={18}/> مراجعة تفاصيل الحملة</h4>
    <label>ملاحظتك لأحمد (اختياري للموافقة، ضروري لو هترجّعيه)
     <textarea rows={2} value={feedback} onChange={e=>setFeedback(e.target.value)}
      maxLength={3000} placeholder="اكتبي التعديل المطلوب من أحمد…"/>
@@ -353,7 +394,7 @@ function AnswerReport({brief,submission,manager,onRequestChanges,onApproved,busy
      onRequestChanges(feedback.trim());
     }}>ارجّعي للتعديل</button>
     <button className="mb2-primary" type="button" disabled={busy} onClick={onApproved}>
-     <CheckCircle2 size={16}/> اعتمدي التقرير</button>
+     <CheckCircle2 size={16}/> اعتماد تفاصيل الحملة</button>
    </div>
   </div>}
   {!manager&&submission.status==="pending_review"&&<p className="mb2-waiting-note">
@@ -435,15 +476,15 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
   return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",escape);};
  },[]);
  const byBrief=useMemo(()=>new Map(submissions.map(s=>[s.brief_id,s])),[submissions]);
- const pending=briefs.filter(b=>byBrief.get(b.id)?.status==="pending_review");
- const completed=briefs.filter(b=>byBrief.get(b.id)?.status==="approved");
- const waiting=briefs.filter(b=>!byBrief.has(b.id)||byBrief.get(b.id)?.status==="changes_requested");
+ const pending=briefs.filter(b=>stageNeedsReview(mediaStage(byBrief.get(b.id))));
+ const completed=briefs.filter(b=>mediaStage(byBrief.get(b.id))==="completed");
+ const waiting=briefs.filter(b=>stageNeedsWork(mediaStage(byBrief.get(b.id))));
  const visible=briefs.filter(brief=>{
-  const status=byBrief.get(brief.id)?.status;
+  const stage=mediaStage(byBrief.get(brief.id));
   return filter==="all"||
-   filter==="todo"&&(!status||status==="changes_requested")||
-   filter==="review"&&status==="pending_review"||
-   filter==="finished"&&status==="approved";
+   filter==="todo"&&stageNeedsWork(stage)||
+   filter==="review"&&stageNeedsReview(stage)||
+   filter==="finished"&&stage==="completed";
  });
  function choose(id:string){
   const next=activeId===id?null:id;
@@ -478,7 +519,7 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
    }).eq("id",item.id).eq("status","pending_review").eq("updated_at",item.updated_at).select("id");
    if(response.error)throw response.error;
    if(!response.data?.length)throw new Error("التقرير اتحرك من حساب تاني. حدّثي الصفحة.");
-   await load();showToast(status==="approved"?"تم اعتماد تقرير أحمد بنجاح.":"التقرير رجع لأحمد مع الملاحظة.");
+   await load();showToast(status==="approved"?"تم اعتماد تفاصيل الحملة. النتائج النهائية مطلوبة بعد انتهاء الإعلان.":"التقرير رجع لأحمد مع الملاحظة.");
   }catch(e){showToast(e instanceof Error?e.message:"مقدرناش نراجع التقرير.","error");}
   finally{setBusy(false);}
  }
@@ -500,8 +541,8 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
    <section className="mb2-hero">
     <div>
      <h1>{manager?"حملات أحمد الخولي":"حملاتك الإعلانية"}</h1>
-     <p>{manager?"ابعتي التكليف، وراجعي تقارير أحمد من نفس الكروت.":"افتح البوست، نفّذ الإعلان، وبعدها سجّل تقريرك."}</p></div>
-    <div className="stc-report-actions">{profile&&<MonthlyReports department="media" member={member} people={[{id:profile.id,name:profile.display_name}]} scopeLabel="التقرير الشهري"/>}
+     <p>{manager?"اعتمدي تفاصيل الحملة أولًا، ثم النتائج بعد انتهاء الإعلان.":"أرسل تفاصيل الحملة للاعتماد، وبعد انتهاء الإعلان أرسل النتائج النهائية."}</p></div>
+    <div className="stc-report-actions">{profile&&<><MonthlyReports department="media" member={member} people={[{id:profile.id,name:profile.display_name}]} scopeLabel="التقرير اليومي" dailyReport/><MonthlyReports department="media" member={member} people={[{id:profile.id,name:profile.display_name}]} scopeLabel="التقرير الشهري"/></>}
     {manager&&!!profile&&<button type="button" className="mb2-primary"
       disabled={busy||!!editing} onClick={()=>setEditing("new")}><Plus size={18}/> تكليف جديد</button>}</div>
    </section>
@@ -509,11 +550,11 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
     <button type="button" disabled={refreshing} onClick={()=>void refreshNow()}>حاول تاني</button></div>}
    {loading&&!profile&&<div className="mb2-empty"><RefreshCw size={22}/> بنحمّل الحملات…</div>}
    {profile&&<>
-    <SmartAlertList items={briefs.flatMap(brief=>{const r=submissions.find(s=>s.brief_id===brief.id);if(manager&&r?.status==="pending_review")return [{id:brief.id,title:"تقرير حملة مستني مراجعتك",detail:brief.goal,urgent:(Date.now()-Date.parse(r.updated_at))/3600000>=24,open:()=>choose(brief.id)}];if(!manager&&(!r||r.status==="changes_requested"))return [{id:brief.id,title:r?"مطلوب تعديل تقرير الحملة":"تكليف حملة بدون تقرير",detail:brief.goal,urgent:!!r,open:()=>choose(brief.id)}];return [];})}/>
+    <SmartAlertList items={briefs.flatMap(brief=>{const r=byBrief.get(brief.id),stage=mediaStage(r);if(manager&&r&&stageNeedsReview(stage))return [{id:brief.id,title:stageCopy[stage].ar,detail:brief.goal,urgent:(Date.now()-Date.parse(r.updated_at))/3600000>=24,open:()=>{setFilter("all");setActiveId(brief.id);document.getElementById("mb2-card-"+brief.id)?.scrollIntoView({behavior:"smooth",block:"start"});}}];if(!manager&&stageNeedsWork(stage))return [{id:brief.id,title:stageCopy[stage].ar,detail:brief.goal,urgent:stage==="plan_changes"||stage==="results_changes",open:()=>{setFilter("all");setActiveId(brief.id);document.getElementById("mb2-card-"+brief.id)?.scrollIntoView({behavior:"smooth",block:"start"});}}];return [];})}/>
     {briefs.length>0&&<nav className="mb2-filters" aria-label="فلترة الحملات">
      {([
       ["all","الكل",briefs.length],["todo","مطلوب شغل",waiting.length],
-      ["review","مستني مراجعة",pending.length],["finished","تم الاعتماد",completed.length],
+      ["review","مستني مراجعة",pending.length],["finished","تم الاعتماد النهائي",completed.length],
      ] as const).map(([key,title,count])=><button key={key} type="button"
       className={filter===key?"active":""} aria-pressed={filter===key} onClick={()=>setFilter(key)}>
       {title}<small>{count}</small>
@@ -526,6 +567,7 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
     {!!briefs.length&&!visible.length&&<div className="mb2-empty">مفيش حملات في الحالة دي.</div>}
     <div className="mb2-cards">{visible.map(brief=>{
      const submission=byBrief.get(brief.id);
+     const stage=mediaStage(submission);
      const expanded=activeId===brief.id;
      return <article id={"mb2-card-"+brief.id} key={brief.id}
       className={"mb2-card "+(expanded?"is-open":"")}>
@@ -534,8 +576,8 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
         <div><small className="mb2-card-label">{dateTime(brief.created_at)}</small>
          <h3>إعلان على بوست</h3></div>
        </div>
-       <span className={"mb2-status "+(submission?"mb2-status--"+submission.status:"mb2-status--todo")}>
-        {submission?statusCopy[submission.status]:"مستني تنفيذ أحمد"}
+       <span className={"mb2-status mb2-status--"+stageCopy[stage].tone}>
+        {stageCopy[stage].ar}
        </span>
       </div>
       <div className="mb2-card-summary">
@@ -550,11 +592,12 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
         {briefNote(brief).length>100&&<details className="mb2-note-more"><summary>عرض الملاحظة كاملة</summary><p dir="auto">{briefNote(brief)}</p></details>}
        </div>}
       </div>
+      {submission?.status==="approved"&&<FinalResultsPanel key={submission.id+":"+(submission.final_status||"not_submitted")} submission={submission} member={member} manager={manager} onSaved={load}/>}
       <div className="mb2-card-actions">
        {!manager&&(!submission||submission.status==="changes_requested")?
         <button type="button" className="mb2-card-open mb2-card-open--primary"
           onClick={()=>setAnswering(brief)}>
-          <Send size={17}/>{submission?"عدّل التقرير وأرسله":"املأ التقرير وأرسله"}
+          <Send size={17}/>{submission?"تعديل تفاصيل الحملة وإرسالها":"تسجيل تفاصيل الحملة"}
         </button>:
         submission?
          <button type="button" className="mb2-card-open"
@@ -565,7 +608,6 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
          </button>:
          <span className="mb2-card-waiting"><Clock3 size={16}/> مستني تقرير أحمد</span>
        }
-       {!manager&&submission?.status==="approved"&&<button type="button" className="mb2-secondary" onClick={()=>setAnswering(brief)}><Pencil size={16}/> تحديث نتائج الحملة</button>}
        {manager&&<details className="mb2-card-menu">
          <summary aria-label="إجراءات التكليف" title="إجراءات التكليف"><MoreHorizontal size={20}/></summary>
          <div className="mb2-card-menu__items">
@@ -584,8 +626,7 @@ export default function MediaBuyerWorkspace({member,onBack}:{member:Member;onBac
          onApproved={()=>void review(submission,"approved")}
          onRequestChanges={note=>void review(submission,"changes_requested",note)}/>:
          <div className="mb2-no-report"><Clock3 size={20}/>
-          {manager?"مستنيين أحمد ينفّذ الإعلان ويبعت إجابات الأسئلة.":
-           "خلصت تنفيذ الإعلان؟ سجّل إجابات الأسئلة الخمسة وابعتها لناردين."}
+          {manager?"بانتظار تفاصيل الحملة من أحمد.":"سجّل تفاصيل الحملة والميزانية والمدة للاعتماد الأول."}
          </div>}
         </>}
       </div>

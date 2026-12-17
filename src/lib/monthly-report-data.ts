@@ -1,4 +1,5 @@
 import {mediaReportAt} from "./media-history";
+import {finalMetrics,mediaStage,metricValue,stageCopy} from "./media-final-results";
 import {supabase} from "./supabase";
 import {reportBrands} from "./report-branding";
 import {formatCairoStamp,formatReportRange} from "./report-clock";
@@ -7,6 +8,7 @@ import {type DepartmentSheet,type ReportHour} from "./seo-monthly-export";
 import {cairoDate,inReportPeriod,campaignOverlaps,inCompanyMonth,companyMonthKey,companyMonthRange,type ReportPeriod} from "./report-period";
 export type Department="content"|"seo"|"media";
 export type ReportPerson={id:string;name:string;brand?:string};
+export const MEDIA_REPORT_HEADERS=["التاريخ","رابط البوست","الهدف","تفاصيل الحملة","حالة الاعتماد النهائي",...finalMetrics.map(([,ar])=>ar),"المصروف الفعلي","ملاحظات النتائج"];
 type Row=(string|number)[];
 type RecordRow=Record<string,any>;
 const status:Record<string,string>={todo:"لم يبدأ",in_progress:"جاري التنفيذ",tomorrow:"غدًا",waiting_review:"بانتظار المراجعة",pending_review:"بانتظار المراجعة",changes_requested:"مطلوب تعديل",approved:"تم الاعتماد",draft:"مسودة",assigned:"توزيع",reassigned:"إعادة توزيع",updated:"تحديث",deleted:"محذوف"};
@@ -76,7 +78,7 @@ async function media(person:ReportPerson,period:ReportPeriod,brands:unknown[]):P
   if(!inReportPeriod(x.created_at,period)&&!inReportPeriod(x.updated_at,period)&&!inReportPeriod(r?.created_at,period)&&!inReportPeriod(r?.updated_at,period)&&!overlap)continue;
   const date=inReportPeriod(x.created_at,period)?stamp(x.created_at):overlap?(r!.start_date<first?first:r!.start_date):inReportPeriod(r?.created_at,period)?stamp(r!.created_at):inReportPeriod(r?.updated_at,period)?stamp(r!.updated_at):stamp(x.updated_at);
   brands.push(x.report_brand);
-  rows.push([date,"حملة إعلانية",x.post_url,lines("التكليف: "+stamp(x.created_at),x.goal,x.instructions,r&&"رابط التقرير: "+r.campaign_post,r&&"الهدف: "+r.campaign_goal,r&&"الفترة: "+str(r.start_date)+" – "+str(r.end_date),r&&"العملة: "+r.currency,r&&"النتائج: "+r.results,r?.actual_spend!=null&&"المصروف الفعلي: "+r.actual_spend+" "+r.currency,r?.results_count!=null&&"عدد النتائج: "+r.results_count+" "+(r.result_label||""),r?.note,r?.review_note,r&&"آخر تحديث للتقرير: "+stamp(r.updated_at)),label(r?.status||"todo"),r?.daily_budget??""]);
+  rows.push([date,r?.campaign_post||x.post_url,r?.campaign_goal||x.goal||x.instructions||"",lines(r&&"الفترة: "+str(r.start_date)+" – "+str(r.end_date),r?.daily_budget!=null&&"الميزانية اليومية: "+r.daily_budget+" "+r.currency,r&&"حالة الخطة: "+label(r.status),r?.note),stageCopy[mediaStage(r)].ar,...finalMetrics.map(([key])=>metricValue(r?.[key],key==="final_engagement_rate")),r?.final_actual_spend!=null?`${r.final_actual_spend} ${r.currency}`:r?.actual_spend!=null?`${r.actual_spend} ${r.currency}`:"—",lines(r?.final_notes,r?.results,r?.results_count!=null&&"عدد النتائج: "+r.results_count+" "+(r.result_label||""),r?.final_review_note)]);
  }
  return rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
 }
@@ -85,6 +87,6 @@ export async function monthlyReport(department:Department,people:ReportPerson[],
  const title={content:"المحتوى والتصميم",seo:"SEO",media:"Media Buying"}[department];
  const result:DepartmentSheet[]=[];
  for(const person of people){const brands:unknown[]=department==="seo"?[person.brand]:[];const rows=await (department==="content"?content(person,period,brands):department==="seo"?seo(person,period,dailyOnly):media(person,period,brands));
-  result.push({name:person.name,brands:reportBrands(brands),subtitle:person.name+" | "+(person.brand||title)+" | "+period.label,rows:department==="content"?rows:rows.length?rows:[["","لا توجد بيانات مسجلة","","","",""]],...(department==="content"?{kind:"content" as const,headers:CONTENT_HEADERS}: {})});}
+  result.push({name:person.name,brands:reportBrands(brands),subtitle:person.name+" | "+(person.brand||title)+" | "+period.label,rows:department==="content"||department==="media"?rows:rows.length?rows:[["","لا توجد بيانات مسجلة","","","",""]],...(department==="content"?{kind:"content" as const,headers:CONTENT_HEADERS}:department==="media"?{kind:"media" as const,headers:MEDIA_REPORT_HEADERS}: {})});}
  return result;
 }
