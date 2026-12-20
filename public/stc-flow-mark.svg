@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="STC Flow">
+  <rect width="100" height="100" rx="23" fill="#172F4A"/>
+  <path fill="#F3B820" d="M22 23h40v-6l20 14-20 14v-6H22z"/>
+  <path fill="#FFFFFF" d="M22 43h15v7h28L52 64H37v16H22z"/>
+</svg>

@@ -1,0 +1,17 @@
+/* Project mark and wordmark, separate from the company's original logo lockup. */
+.flow-project-brand{display:flex;direction:ltr!important;align-items:center;gap:10px;min-width:0;width:max-content;max-width:100%;line-height:1.12}
+.flow-project-mark{display:block!important;flex:0 0 auto;width:44px!important;height:44px!important;object-fit:contain!important;padding:0!important;background:none!important;border:0!important;border-radius:0!important}
+.flow-project-wordmark{min-width:0;display:grid;gap:5px;white-space:nowrap;text-align:left}
+.flow-project-wordmark strong{font-family:Arial,Helvetica,sans-serif;font-weight:900;font-size:20px;letter-spacing:.4px;line-height:1;color:#172f4a}
+.flow-project-wordmark strong span{color:#9a6c00}
+.flow-project-wordmark small{font-family:Arial,Helvetica,sans-serif;font-size:8px;font-weight:700;letter-spacing:1.05px;color:#657991;line-height:1.1}
+.flow-project-brand--dark .flow-project-wordmark strong{color:#fff}
+.flow-project-brand--dark .flow-project-wordmark strong span{color:#f3b820}
+.flow-project-brand--dark .flow-project-wordmark small{color:#b7c6d8}
+.flow-project-brand--dark .flow-project-mark{border:1px solid #ffffff24!important;border-radius:11px!important}
+.flow-project-brand--icon{gap:0;flex:none}
+.flow-project-brand--icon .flow-project-mark{width:32px!important;height:32px!important;border-radius:8px!important}
+.easy-login-form>.flow-project-brand{margin-bottom:14px}
+.easy-login-form>.flow-project-brand .flow-project-mark{width:56px!important;height:56px!important}
+.easy-login-form>.flow-project-brand .flow-project-wordmark strong{font-size:24px}
+.easy-login-form>.flow-project-brand .flow-project-wordmark small{font-size:9px}
