@@ -4,7 +4,7 @@ export const finalMetrics=[
  ["final_calls","عدد الاتصالات","Calls",1000000000,1],
  ["final_followers","عدد المتابعين","Followers",1000000000,1],
  ["final_messages","عدد الرسائل","Messages",1000000000,1],
- ["final_engagement_rate","نسبة التفاعل (%)","Engagement (%)",100,0.01],
+ ["final_engagement_rate","عدد التفاعلات","Engagements",1000000000,1],
 ] as const;
 export type FinalMetricKey=typeof finalMetrics[number][0];
 export type FinalResultFields=Partial<Record<FinalMetricKey,number|null>>&{
@@ -40,9 +40,9 @@ export function optionalMetric(raw:string,max:number,step:number):number|null{
  if(!Number.isFinite(n)||n<0||n>max||(step===1&&!Number.isInteger(n))||(step!==1&&Math.abs(n*100-Math.round(n*100))>1e-6))throw Error("راجع الأرقام. القيم اختيارية ويجب أن تكون غير سالبة وفي النطاق المسموح.");
  return n;
 }
-export function metricValue(value:number|null|undefined,rate=false):string|number{
- return value==null?"—":rate?`${value}%`:Number(value);
+export function metricValue(value:number|null|undefined):string|number{
+ return value==null?"—":Number(value);
 }
 export function finalMetricLines(report:FinalResultFields,lang:"ar"|"en"="ar"){
- return finalMetrics.map(([key,ar,en])=>`${lang==="ar"?ar:en}: ${metricValue(report[key],key==="final_engagement_rate")}`);
+ return finalMetrics.map(([key,ar,en])=>`${lang==="ar"?ar:en}: ${metricValue(report[key])}`);
 }

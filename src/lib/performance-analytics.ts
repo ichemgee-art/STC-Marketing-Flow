@@ -100,7 +100,7 @@ export function mediaPerformance(briefs:readonly MediaBrief[],reports:readonly M
  for(const r of accepted){const cur=r.currency?.trim(),amount=r.final_actual_spend??r.actual_spend;
   const validSpend=!!cur&&amount!=null&&Number.isFinite(Number(amount))&&Number(amount)>=0;
   if(validSpend){const x=spend[cur]||{amount:0,count:0};x.amount+=Number(amount);x.count++;spend[cur]=x;}
-  const metrics:[[string,number|null|undefined],[string,number|null|undefined],[string,number|null|undefined],[string,number|null|undefined]]=[["Views",r.final_views],["Calls",r.final_calls],["Followers",r.final_followers],["Messages",r.final_messages]];
+  const metrics:[string,number|null|undefined][]=[["Views",r.final_views],["Calls",r.final_calls],["Followers",r.final_followers],["Messages",r.final_messages],["Engagements",r.final_engagement_rate]];
   const recorded=metrics.some(([,value])=>value!=null)?metrics:[[r.result_label?.trim()||"",r.results_count]] as [string,number|null|undefined][];
   for(const [label,n] of recorded){const validResult=!!label&&n!=null&&Number.isFinite(Number(n))&&Number(n)>=0;
    if(validResult)results[label]=(results[label]||0)+Number(n);

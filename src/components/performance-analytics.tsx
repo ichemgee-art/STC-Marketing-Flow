@@ -49,7 +49,7 @@ export default function PerformanceAnalytics({member,mode,tasks=[],people=[],pro
      for(const r of [t,p,h,m])if(r.error)throw r.error;d.targets=t.data;d.progress=p.data;d.hours=h.data;d.metrics=m.data;
     }
     if(section==="media"){
-     const [b,r]=await Promise.all([loadPages<MediaBrief>((a,z)=>supabase.from("stc_media_briefs").select("id,profile_id,created_at").is("deleted_at",null).order("id").range(a,z)),loadPages<MediaReport>((a,z)=>supabase.from("stc_media_submissions").select("brief_id,status,actual_spend,currency,results_count,result_label,created_at,updated_at,final_status,final_views,final_calls,final_followers,final_messages,final_actual_spend").order("id").range(a,z))]);if(b.error||r.error)throw b.error||r.error;d.briefs=b.data;d.reports=r.data;
+     const [b,r]=await Promise.all([loadPages<MediaBrief>((a,z)=>supabase.from("stc_media_briefs").select("id,profile_id,created_at").is("deleted_at",null).order("id").range(a,z)),loadPages<MediaReport>((a,z)=>supabase.from("stc_media_submissions").select("brief_id,status,actual_spend,currency,results_count,result_label,created_at,updated_at,final_status,final_views,final_calls,final_followers,final_messages,final_engagement_rate,final_actual_spend").order("id").range(a,z))]);if(b.error||r.error)throw b.error||r.error;d.briefs=b.data;d.reports=r.data;
     }
     if(!disposed){d.at=new Date().toISOString();setData(d);}
    }catch(e){if(!disposed){setData(null);setError(readableError(e));}}finally{running=false;if(!disposed){setLoading(false);if(again){again=false;void load();}}}
